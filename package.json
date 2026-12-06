@@ -1,0 +1,13 @@
+{
+  "name": "wan2gp-studio",
+  "version": "1.0.0",
+  "description": "Wan2GP Studio — Faceless YouTube 5-episode batch pipeline, real LLM script generator, and code-driven motion graphics studio",
+  "scripts": {
+    "start": "node server.js",
+    "deploy": "npx wrangler deploy",
+    "dev:cf": "npx wrangler dev"
+  },
+  "devDependencies": {
+    "wrangler": "^3.114.0"
+  }
+}

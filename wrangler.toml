@@ -1,0 +1,11 @@
+name = "wan2gp-studio"
+main = "worker/index.js"
+compatibility_date = "2025-02-01"
+account_id = "336d17d353652ba6ddab4320d52b35dc"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[ai]
+binding = "AI"

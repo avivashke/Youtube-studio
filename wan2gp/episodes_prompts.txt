@@ -1,0 +1,37 @@
+# Wan2GP Nightly Batch Prompts — Little Paws 3D
+# Model: Wan2.1 · Text2Video 14B | Episodes: 5 | Credits: 0
+
+=== Ep 1: The Last Cookie (העוגייה האחרונה) ===
+Model: Wan2.1 · Text2Video 14B | Resolution: 1080p
+Scene Prompt: Stylized 3D animated short film, cozy sunlit kitchen table, a small cheerful brown bear cub and a tiny blue bird staring at one warm chocolate-chip cookie on a ceramic plate, expressive big eyes, soft cinematic rim light, Pixar-inspired tactile fur shading, gentle dolly-in camera.
+Negative Prompt: blurry, distorted limbs, watermark, text overlay, low resolution, jitter
+YouTube Title: The Last Cookie 🍪 | Cute 3D Bear Short #shorts
+YouTube Description: Barnaby Bear finds only one cookie left in the jar—will he share it with his best friend? Rendered locally with Wan2GP.
+
+=== Ep 2: Rain Day (יום גשום) ===
+Model: Wan2.1 · Text2Video 14B | Resolution: 1080p
+Scene Prompt: Stylized 3D animated short, small brown bear wearing a bright yellow raincoat jumping cheerfully into a sparkling puddle in a leafy forest clearing, slow-motion water droplets glistening in overcast golden light, smooth tracking shot.
+Negative Prompt: blurry, artifacts, watermark, harsh shadows, deformed hands
+YouTube Title: Rainy Day Puddle Jump 🌧️ | 3D Cartoon Short #shorts
+YouTube Description: A rainy afternoon turns into the best adventure in the woods.
+
+=== Ep 3: Robot Rumble (מרוץ הרובוטים) ===
+Model: Wan2.1 · Text2Video 14B | Resolution: 1080p
+Scene Prompt: Stylized 3D cartoon workshop, a friendly miniature tin robot with glowing teal eyes accidentally stacking wooden blocks too high while a playful bear cub watches in amazement, warm tungsten workshop glow, dynamic low-angle camera.
+Negative Prompt: blurry, extra limbs, watermark, flickering, muddy textures
+YouTube Title: Tiny Robot Tower Challenge 🤖 | Kids 3D Short #shorts
+YouTube Description: Can the little workshop robot keep the tower from toppling?
+
+=== Ep 4: Lost Balloon (הבלון האבוד) ===
+Model: Wan2.1 · Text2Video 14B | Resolution: 1080p
+Scene Prompt: Stylized 3D animated scene, a glossy red balloon floating gently over a pastel meadow toward fluffy afternoon clouds while a determined bear cub and a squirrel team up on a wooden seesaw to reach the string, vibrant color grading, sweeping crane shot.
+Negative Prompt: blurry, watermark, static frame, distorted proportions
+YouTube Title: Catching the Runaway Balloon 🎈 | 3D Animated Short #shorts
+YouTube Description: Teamwork saves the day when a bright red balloon floats away!
+
+=== Ep 5: Bedtime Song (שיר לפני השינה) ===
+Model: Wan2.1 · Text2Video 14B | Resolution: 1080p
+Scene Prompt: Stylized 3D cozy treehouse bedroom at twilight, fireflies glowing outside a round window, a sleepy bear cub tucking in a tiny plush star under a patchwork quilt, soft moonlight and warm bedside lantern, slow peaceful pan.
+Negative Prompt: harsh lighting, scary, blurry, watermark, text
+YouTube Title: Cozy Firefly Lullaby ✨ | Bedtime 3D Cartoon #shorts
+YouTube Description: Goodnight from the treehouse. Rendered overnight with 0 credits.

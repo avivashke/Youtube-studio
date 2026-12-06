@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wan2GP Studio · מערכת אוטומציית וידאו, LLM ומושן-גרפיקס</title>
+  <meta name="description" content="אפליקציית ווב לניהול ערוץ אוטומטי ב-Wan2GP עם חיבור LLM אמיתי (Cloudflare Workers AI / Claude / OpenAI / Gemini), רינדור באץ' של 5 פרקים ביום ומנוע מושן-גרפיקס מקוד עם 6 תבניות." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">*</div>
+        <div>
+          <p class="brand-title">Wan2GP Studio</p>
+          <p class="brand-sub">LOCAL BATCH · REAL LLM · 6 MOTION TEMPLATES</p>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" aria-label="ניווט ראשי">
+        <button class="nav-tab active" data-view="queue" id="tab-queue">תור הרינדור (הבאץ')</button>
+        <button class="nav-tab" data-view="episodes" id="tab-episodes">מחולל תסריטים (LLM)</button>
+        <button class="nav-tab" data-view="motion" id="tab-motion">מושן-גרפיקס (6 תבניות)</button>
+        <button class="nav-tab" data-view="scripts" id="tab-scripts">סקריפטים ל-GPU</button>
+      </nav>
+
+      <div class="credits-pill" title="רינדור מקומי ללא עלות קרדיטים">
+        <span>קרדיטים שנוצלו:</span>
+        <strong id="header-credits">0</strong>
+      </div>
+    </header>
+
+    <main>
+      <!-- VIEW 1: QUEUE (Slide 6 centerpiece) -->
+      <section class="view active" id="view-queue">
+        <div class="editorial-header">
+          <div>
+            <div class="editorial-kicker">
+              <span>Wan2GP · הבאץ'</span>
+              <span>·</span>
+              <span id="channel-badge">Little Paws 3D</span>
+              <span class="llm-badge" id="last-llm-badge">LLM Ready</span>
+            </div>
+            <div class="editorial-title-row">
+              <span class="editorial-num">04</span>
+              <h1 class="hero-heading">חמישה ביום.</h1>
+            </div>
+            <p class="hero-desc">
+              שמים באץ' בלילה ומתעוררים לחמש קריקטורות מוכנות. בלי קרדיטים, בלי הגבלות — כל תור מיוצא אוטומטית לקובץ <code>batch_queue.json</code> מוכן ל-GPU המקומי שלך.
+            </p>
+          </div>
+          <div class="hero-actions">
+            <button class="btn btn-primary" id="btn-run-sim">הפעל סימולציית לילה</button>
+            <button class="btn btn-dark" id="btn-run-mp4">רנדר פרק הבא לווידאו</button>
+            <button class="btn btn-ghost" id="btn-reset-queue">אפס תור</button>
+          </div>
+        </div>
+
+        <!-- Dark Terminal Queue Window -->
+        <div class="queue-window" aria-label="חלון תור הרינדור של Wan2GP">
+          <div class="queue-window-bar">
+            <div class="window-left">
+              <div class="traffic-lights">
+                <span class="tl-red"></span>
+                <span class="tl-yellow"></span>
+                <span class="tl-green"></span>
+              </div>
+              <span class="queue-title-label"><span class="star">*</span> Wan2GP · queue</span>
+            </div>
+            <span class="queue-model-tag" id="queue-model-label">Wan2.1 · Text2Video 14B</span>
+          </div>
+
+          <div class="queue-list" id="queue-list"></div>
+
+          <div class="queue-window-footer">
+            <span id="queue-started">started 11:48 PM</span>
+            <span>ETA <span id="queue-eta">3:12 AM</span> · <span class="credits-zero">credits used: 0</span></span>
+          </div>
+        </div>
+
+        <!-- Metrics Strip -->
+        <div class="metrics-strip">
+          <div class="metric-card">
+            <div class="metric-label">תפוקה יומית</div>
+            <div class="metric-value" id="metric-daily">5 פרקים</div>
+            <div class="metric-sub">1080p · Ready for Shorts</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">עלות קרדיטים</div>
+            <div class="metric-value accent">$0</div>
+            <div class="metric-sub">Open-source · Local GPU</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">הושלמו בתור</div>
+            <div class="metric-value" id="metric-done">3 / 5</div>
+            <div class="metric-sub" id="metric-status-sub">1 rendering · 1 queued</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">סרטוני מושן שרונדרו</div>
+            <div class="metric-value" id="metric-mp4-count">0</div>
+            <div class="metric-sub">Code Motion Engine</div>
+          </div>
+        </div>
+
+        <!-- Selected Episode Inspector -->
+        <div class="panel" id="episode-inspector">
+          <div class="panel-header">
+            <h2 class="panel-title" id="inspector-title">בחר פרק מהתור לצפייה בפרומפט</h2>
+            <div style="display:flex;gap:8px;">
+              <button class="btn btn-ghost btn-sm" id="btn-copy-prompt">העתק פרומפט Wan2GP</button>
+              <a class="btn btn-primary btn-sm" id="btn-inspector-video" href="#" target="_blank" style="display:none;">צפה בווידאו</a>
+            </div>
+          </div>
+          <div class="code-box" id="inspector-prompt">לחץ על אחת השורות בחלון התור למעלה כדי לראות את פרומפט הסצנה המלא, ה-Negative Prompt, וכותרת ה-YouTube Shorts.</div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: REAL LLM EPISODE SCRIPT STUDIO -->
+      <section class="view" id="view-episodes">
+        <div class="editorial-header">
+          <div>
+            <div class="editorial-kicker"><span>שלב 03 · מחולל תסריטים ופרומפטים מבוסס LLM אמיתי</span></div>
+            <div class="editorial-title-row">
+              <span class="editorial-num">03</span>
+              <h1 class="hero-heading">5 פרקים לכל נישה עם AI.</h1>
+            </div>
+            <p class="hero-desc">
+              מחובר לקריאת LLM אמיתית — <strong>Cloudflare Workers AI (Llama 3.1)</strong> עובד מיד ללא מפתח, או בחר <strong>Claude / OpenAI / Gemini</strong> עם מפתח אישי כדי לכתוב 5 פרקים מותאמים אישית לכל נישה.
+            </p>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title">מחולל פרקים מבוסס LLM</h2>
+              <span class="llm-badge" id="llm-engine-pill">Workers AI · Llama 3.1</span>
+            </div>
+            <form class="form-grid" id="form-generate-episodes">
+              <div class="form-row-2">
+                <div class="field">
+                  <label for="inp-niche">נישה מוכנה (או מותאם אישית)</label>
+                  <select id="inp-niche">
+                    <option value="קריקטורות ילדים 3D — חברות ושיתוף">קריקטורות ילדים 3D</option>
+                    <option value="עובדות היסטוריה ומדע מפתיעות ב-60 שניות">היסטוריה ומדע</option>
+                    <option value="טיפים של פיננסים, עסקים ופרודוקטיביות">פיננסים ועסקים</option>
+                    <option value="חדשות AI, אוטומציה וטכנולוגיה עתידית">טכנולוגיה ו-AI</option>
+                    <option value="סיפורי מסתורין ומדע בדיוני קולנועיים">מסתורין ומדע בדיוני</option>
+                    <option value="custom">נישה מותאמת אישית...</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="inp-channel">שם הערוץ</label>
+                  <input id="inp-channel" type="text" value="Little Paws 3D" required />
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="inp-character">דמות / נושא מרכזי</label>
+                <input id="inp-character" type="text" value="דובי קטן וחכם עם מעיל צהוב" required />
+              </div>
+
+              <div class="field">
+                <label for="inp-theme">הוראה מיוחדת או זווית לעונה</label>
+                <input id="inp-theme" type="text" value="חברות, שיתוף והרפתקאות קטנות ביער" required />
+              </div>
+
+              <div class="form-row-2">
+                <div class="field">
+                  <label for="inp-llm-provider">מנוע LLM אמיתי</label>
+                  <select id="inp-llm-provider">
+                    <option value="workers-ai" selected>Cloudflare Workers AI · Llama 3.1 (מובנה)</option>
+                    <option value="anthropic">Claude 3.5 Sonnet (BYOK)</option>
+                    <option value="openai">OpenAI GPT-4o Mini (BYOK)</option>
+                    <option value="gemini">Google Gemini 2.0 Flash (BYOK)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="inp-count">מספר פרקים בבאץ'</label>
+                  <select id="inp-count">
+                    <option value="5" selected>5 פרקים (מומלץ)</option>
+                    <option value="3">3 פרקים</option>
+                    <option value="7">7 פרקים (שבועי)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field" id="api-key-field" style="display:none;">
+                <label for="inp-api-key">מפתח API אישי (נשלח רק לבקשה זו, לא נשמר בשרת)</label>
+                <input id="inp-api-key" type="password" placeholder="sk-... / sk-ant-... / AIza..." autocomplete="off" />
+              </div>
+
+              <div class="form-row-2">
+                <div class="field">
+                  <label for="inp-model">מודל Wan2GP</label>
+                  <select id="inp-model">
+                    <option value="Wan2.1 · Text2Video 14B">Wan2.1 · Text2Video 14B</option>
+                    <option value="LTX-2.5 · 1080p Audio">LTX-2.5 · 1080p Audio</option>
+                    <option value="Wan2.2 · Fast 5B">Wan2.2 · Fast 5B</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="inp-style">סגנון ויזואלי</label>
+                  <input id="inp-style" type="text" value="Stylized 3D Pixar-inspired tactile animation" />
+                </div>
+              </div>
+
+              <button type="submit" class="btn btn-primary" id="btn-generate-batch">צור 5 פרקים עם LLM אמיתי והכנס לתור</button>
+            </form>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title">הוספת פרק בודד מותאם אישית</h2>
+            </div>
+            <form class="form-grid" id="form-add-episode">
+              <div class="form-row-2">
+                <div class="field">
+                  <label for="add-title">שם הפרק (אנגלית לתור)</label>
+                  <input id="add-title" type="text" placeholder="The Secret Treehouse" required />
+                </div>
+                <div class="field">
+                  <label for="add-he-title">שם הפרק (עברית)</label>
+                  <input id="add-he-title" type="text" placeholder="בית העץ הסודי" />
+                </div>
+              </div>
+              <div class="field">
+                <label for="add-prompt">פרומפט סצנה ל-Wan2GP</label>
+                <textarea id="add-prompt" rows="4" placeholder="Stylized 3D animated scene..." required></textarea>
+              </div>
+              <div class="field">
+                <label for="add-yt-title">כותרת ל-YouTube Shorts</label>
+                <input id="add-yt-title" type="text" placeholder="בית העץ הסודי 🌳 #shorts" />
+              </div>
+              <button type="submit" class="btn btn-dark" id="btn-add-episode">הוסף פרק לתור</button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: CODE-DRIVEN MOTION GRAPHICS (6 Templates + Live Canvas + Export) -->
+      <section class="view" id="view-motion">
+        <div class="editorial-header">
+          <div>
+            <div class="editorial-kicker"><span>מסלול 02 · מושן-גרפיקס מקוד (ללא After Effects)</span></div>
+            <div class="editorial-title-row">
+              <span class="editorial-num">06</span>
+              <h1 class="hero-heading">6 תבניות מושן-גרפיקס לווידאו.</h1>
+            </div>
+            <p class="hero-desc">
+              בחר אחת מ-6 התבניות, צפה באנימציה חיה ב-60fps, וייצא קובץ וידאו אמיתי עם סאונד ישירות מהדפדפן (עובד גם בענן של Cloudflare) או דרך FFmpeg בהרצה מקומית.
+            </p>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title">תבנית והגדרות הסרטון</h2>
+            </div>
+            <form class="form-grid" id="form-motion-render">
+              <div class="field">
+                <label>בחר תבנית עיצוב (6 תבניות)</label>
+                <div class="template-grid" id="template-grid">
+                  <button type="button" class="template-chip active" data-theme="editorial">
+                    <span class="swatch-dot" style="background:linear-gradient(135deg,#f6f3ec 50%,#d95d39 50%)"></span>
+                    Editorial Cream
+                  </button>
+                  <button type="button" class="template-chip" data-theme="terminal">
+                    <span class="swatch-dot" style="background:linear-gradient(135deg,#131413 50%,#4ade80 50%)"></span>
+                    Dark Terminal
+                  </button>
+                  <button type="button" class="template-chip" data-theme="kinetic">
+                    <span class="swatch-dot" style="background:linear-gradient(135deg,#121110 50%,#e85d34 50%)"></span>
+                    Bold Kinetic
+                  </button>
+                  <button type="button" class="template-chip" data-theme="blueprint">
+                    <span class="swatch-dot" style="background:linear-gradient(135deg,#0d1b2a 50%,#38bdf8 50%)"></span>
+                    Tech Blueprint
+                  </button>
+                  <button type="button" class="template-chip" data-theme="studio-red">
+                    <span class="swatch-dot" style="background:linear-gradient(135deg,#0e0e0e 50%,#ef4444 50%)"></span>
+                    Studio Contrast
+                  </button>
+                  <button type="button" class="template-chip" data-theme="magazine">
+                    <span class="swatch-dot" style="background:linear-gradient(135deg,#fcfbf7 50%,#b45309 50%)"></span>
+                    Modern Magazine
+                  </button>
+                </div>
+                <input type="hidden" id="m-theme" value="editorial" />
+              </div>
+
+              <div class="field">
+                <label for="m-hook">כותרת פתיחה (Hook)</label>
+                <input id="m-hook" type="text" value="5 סרטונים ביום. אפס קרדיטים." required />
+              </div>
+              <div class="field">
+                <label for="m-sub">תת-כותרת</label>
+                <input id="m-sub" type="text" value="בלי After Effects — מערכת וידאו אוטומטית מקוד" />
+              </div>
+              <div class="field">
+                <label for="m-p1">שקף נקודה 1</label>
+                <input id="m-p1" type="text" value="כתיבת 5 פרקים ופרומפטים ב-2 דקות עם LLM" />
+              </div>
+              <div class="field">
+                <label for="m-p2">שקף נקודה 2</label>
+                <input id="m-p2" type="text" value="רינדור לילה סדרתי ב-Wan2GP ללא עלות" />
+              </div>
+              <div class="field">
+                <label for="m-p3">שקף נקודה 3</label>
+                <input id="m-p3" type="text" value="ייצוא מושן-גרפיקס לווידאו בלחיצה אחת" />
+              </div>
+              <div class="form-row-2">
+                <div class="field">
+                  <label for="m-cta">קריאה לפעולה (Outro CTA)</label>
+                  <input id="m-cta" type="text" value="מוכן להפעיל את המערכת?" />
+                </div>
+                <div class="field">
+                  <label for="m-aspect">יחס מסך</label>
+                  <select id="m-aspect">
+                    <option value="9:16">9:16 (Shorts / Reels)</option>
+                    <option value="16:9">16:9 (YouTube)</option>
+                  </select>
+                </div>
+              </div>
+              <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                <button type="submit" class="btn btn-primary" id="btn-render-motion" style="flex:1;">רנדר והורד וידאו עכשיו</button>
+                <button type="button" class="btn btn-ghost" id="btn-preview-toggle">נגן תצוגה חיה</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="video-stage">
+            <div style="width:100%;display:flex;justify-content:space-between;align-items:center;font-family:var(--font-mono);font-size:12.5px;direction:ltr;">
+              <span id="motion-engine-label">* Code Motion Engine · 60fps</span>
+              <span id="motion-status-badge" style="color:var(--green);">LIVE PREVIEW</span>
+            </div>
+
+            <div class="render-progress-box" id="motion-progress-box" style="display:none;">
+              <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:12px;margin-bottom:8px;">
+                <span>Rendering animated video...</span>
+                <span id="motion-progress-pct">0%</span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill rendering" id="motion-progress-bar" style="width:0%"></div>
+              </div>
+            </div>
+
+            <canvas id="motion-live-canvas" class="motion-canvas-preview" width="720" height="1280"></canvas>
+            <video id="motion-player" controls playsinline style="display:none;"></video>
+
+            <div style="display:flex;gap:10px;width:100%;justify-content:center;flex-wrap:wrap;">
+              <a class="btn btn-primary btn-sm" id="btn-download-mp4" href="#" download style="display:none;">הורד קובץ וידאו</a>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-back-canvas" style="display:none;">חזור לתצוגה חיה</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel" style="margin-top:22px;">
+          <div class="panel-header">
+            <h2 class="panel-title">גלריית סרטונים שרונדרו</h2>
+          </div>
+          <div class="video-gallery" id="video-gallery"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: LOCAL GPU SCRIPTS -->
+      <section class="view" id="view-scripts">
+        <div class="editorial-header">
+          <div>
+            <div class="editorial-kicker"><span>שלב 01 · התקנה והרצה על GPU מקומי</span></div>
+            <div class="editorial-title-row">
+              <span class="editorial-num">01</span>
+              <h1 class="hero-heading">מוכן ל-GPU שלך.</h1>
+            </div>
+            <p class="hero-desc">
+              כל הסקריפטים וקובץ התור מתעדכנים אוטומטית לפי הפרקים שיצרת. הורד או העתק את <code>batch_queue.json</code> והרץ את <code>install_wan2gp.sh</code> ו-<code>run_batch.py</code> על מחשב עם GPU מקומי לרינדור ב-0 קרדיטים.
+            </p>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div class="script-tabs" id="script-tabs">
+              <button class="script-tab active" data-script="batchQueueJson">wan2gp/batch_queue.json</button>
+              <button class="script-tab" data-script="episodesPromptsTxt">wan2gp/episodes_prompts.txt</button>
+              <button class="script-tab" data-script="installScript">wan2gp/install_wan2gp.sh</button>
+              <button class="script-tab" data-script="batchRunner">wan2gp/run_batch.py</button>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button class="btn btn-dark btn-sm" id="btn-copy-script">העתק קובץ</button>
+              <button class="btn btn-ghost btn-sm" id="btn-download-script">הורד קובץ</button>
+            </div>
+          </div>
+          <pre class="code-box" id="script-viewer">טוען קבצים...</pre>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="/motion-canvas.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

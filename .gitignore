@@ -1,0 +1,7 @@
+node_modules/
+.wrangler/
+data/
+outputs/*.mp4
+!outputs/.gitkeep
+.env
+.DS_Store
