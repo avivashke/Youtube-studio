@@ -450,7 +450,7 @@ document.getElementById('inp-llm-provider').addEventListener('change', (e) => {
   const val = e.target.value;
   document.getElementById('api-key-field').style.display = val === 'workers-ai' ? 'none' : 'block';
   const labels = {
-    'workers-ai': 'Workers AI · Llama 3.1',
+    'workers-ai': 'Workers AI · Llama 3.3 70B',
     anthropic: 'Claude 3.5 Sonnet',
     openai: 'OpenAI GPT-4o Mini',
     gemini: 'Gemini 2.0 Flash',

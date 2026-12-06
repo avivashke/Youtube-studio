@@ -181,7 +181,7 @@ async function callRealLlm(env, body) {
 
   // 4. Default: Cloudflare Workers AI (Real LLM on the Edge — $0 extra API key needed!)
   if (env.AI) {
-    const aiRes = await env.AI.run('@cf/meta/llama-3.1-8b-instruct', {
+    const aiRes = await env.AI.run('@cf/meta/llama-3.3-70b-instruct-fp8-fast', {
       messages: [
         { role: 'system', content: 'You output strictly valid JSON arrays only. Never include markdown code fences or prose.' },
         { role: 'user', content: prompt },
@@ -192,7 +192,7 @@ async function callRealLlm(env, body) {
     const text = typeof aiRes === 'string' ? aiRes : aiRes.response || JSON.stringify(aiRes);
     const items = extractJsonArray(text);
     if (items && items.length) {
-      return { items, providerLabel: 'Cloudflare Workers AI · Llama 3.1 8B' };
+      return { items, providerLabel: 'Cloudflare Workers AI · Llama 3.3 70B' };
     }
   }
 
