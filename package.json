@@ -8,6 +8,6 @@
     "dev:cf": "npx wrangler dev"
   },
   "devDependencies": {
-    "wrangler": "^3.114.0"
+    "wrangler": "^4.170.0"
   }
 }
