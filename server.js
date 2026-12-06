@@ -576,6 +576,7 @@ const server = http.createServer(async (req, res) => {
         theme: body.theme || 'editorial',
         aspect: body.aspect || '9:16',
         duration: Number(body.duration) || 8,
+        voice: body.voice || 'he-IL-AvriNeural',
       };
       const job = runMotionRender(spec);
       return sendJson(res, 200, { ok: true, job });
@@ -593,6 +594,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, {
         installScript: safeRead(path.join(WAN2GP_DIR, 'install_wan2gp.sh')),
         batchRunner: safeRead(path.join(WAN2GP_DIR, 'run_batch.py')),
+        uploadYoutube: safeRead(path.join(WAN2GP_DIR, 'upload_youtube.py')),
         batchQueueJson: safeRead(path.join(WAN2GP_DIR, 'batch_queue.json')),
         episodesPromptsTxt: safeRead(path.join(WAN2GP_DIR, 'episodes_prompts.txt')),
       });

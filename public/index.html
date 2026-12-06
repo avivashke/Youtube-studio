@@ -328,6 +328,15 @@
                   </select>
                 </div>
               </div>
+              <div class="field">
+                <label for="m-voice">קריינות אוטומטית חינמית (edge-tts ברינדור מקומי)</label>
+                <select id="m-voice">
+                  <option value="he-IL-AvriNeural" selected>עברית · אברי (he-IL-AvriNeural · $0)</option>
+                  <option value="he-IL-HilaNeural">עברית · הילה (he-IL-HilaNeural · $0)</option>
+                  <option value="en-US-AndrewNeural">English · Andrew (en-US-AndrewNeural · $0)</option>
+                  <option value="none">ללא קריינות (מוזיקת רקע בלבד)</option>
+                </select>
+              </div>
               <div style="display:flex;gap:10px;flex-wrap:wrap;">
                 <button type="submit" class="btn btn-primary" id="btn-render-motion" style="flex:1;">רנדר והורד וידאו עכשיו</button>
                 <button type="button" class="btn btn-ghost" id="btn-preview-toggle">נגן תצוגה חיה</button>
@@ -369,17 +378,17 @@
         </div>
       </section>
 
-      <!-- VIEW 4: LOCAL GPU SCRIPTS -->
+      <!-- VIEW 4: LOCAL GPU & YOUTUBE SCRIPTS -->
       <section class="view" id="view-scripts">
         <div class="editorial-header">
           <div>
-            <div class="editorial-kicker"><span>שלב 01 · התקנה והרצה על GPU מקומי</span></div>
+            <div class="editorial-kicker"><span>שלב 01 · סקריפטים ל-GPU מקומי והעלאה אוטומטית ליוטיוב</span></div>
             <div class="editorial-title-row">
               <span class="editorial-num">01</span>
-              <h1 class="hero-heading">מוכן ל-GPU שלך.</h1>
+              <h1 class="hero-heading">מוכן ל-GPU וליוטיוב.</h1>
             </div>
             <p class="hero-desc">
-              כל הסקריפטים וקובץ התור מתעדכנים אוטומטית לפי הפרקים שיצרת. הורד או העתק את <code>batch_queue.json</code> והרץ את <code>install_wan2gp.sh</code> ו-<code>run_batch.py</code> על מחשב עם GPU מקומי לרינדור ב-0 קרדיטים.
+              כל הסקריפטים וקובץ התור מתעדכנים אוטומטית לפי הפרקים שיצרת. הורד או העתק את <code>batch_queue.json</code>, הרץ רינדור לילה עם <code>run_batch.py</code>, והעלה/תזמן ליוטיוב בחינם עם <code>upload_youtube.py</code>.
             </p>
           </div>
         </div>
@@ -389,6 +398,7 @@
             <div class="script-tabs" id="script-tabs">
               <button class="script-tab active" data-script="batchQueueJson">wan2gp/batch_queue.json</button>
               <button class="script-tab" data-script="episodesPromptsTxt">wan2gp/episodes_prompts.txt</button>
+              <button class="script-tab" data-script="uploadYoutube">wan2gp/upload_youtube.py</button>
               <button class="script-tab" data-script="installScript">wan2gp/install_wan2gp.sh</button>
               <button class="script-tab" data-script="batchRunner">wan2gp/run_batch.py</button>
             </div>

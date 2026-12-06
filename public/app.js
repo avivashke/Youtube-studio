@@ -554,6 +554,7 @@ function getCurrentMotionSpec() {
     ctaSub: 'Wan2GP + Code Motion · $0',
     theme: document.getElementById('m-theme').value,
     aspect: document.getElementById('m-aspect').value,
+    voice: document.getElementById('m-voice')?.value || 'he-IL-AvriNeural',
     duration: 7.5,
   };
 }
@@ -688,6 +689,7 @@ async function loadScripts() {
     scriptsCache = {
       batchQueueJson: buildBatchQueueJson(),
       episodesPromptsTxt: buildEpisodesPromptsTxt(),
+      uploadYoutube: serverScripts.uploadYoutube || '',
       installScript: serverScripts.installScript || '',
       batchRunner: serverScripts.batchRunner || '',
     };
@@ -695,6 +697,7 @@ async function loadScripts() {
     scriptsCache = {
       batchQueueJson: buildBatchQueueJson(),
       episodesPromptsTxt: buildEpisodesPromptsTxt(),
+      uploadYoutube: '# Download wan2gp/upload_youtube.py from GitHub repo',
       installScript: '# Run locally from wan2gp/install_wan2gp.sh',
       batchRunner: '# Run locally from wan2gp/run_batch.py',
     };
@@ -719,6 +722,7 @@ document.getElementById('btn-download-script').addEventListener('click', () => {
   const names = {
     batchQueueJson: 'batch_queue.json',
     episodesPromptsTxt: 'episodes_prompts.txt',
+    uploadYoutube: 'upload_youtube.py',
     installScript: 'install_wan2gp.sh',
     batchRunner: 'run_batch.py',
   };

@@ -5,3 +5,5 @@ outputs/*.mp4
 !outputs/.gitkeep
 .env
 .DS_Store
+wan2gp/client_secret.json
+wan2gp/token.json

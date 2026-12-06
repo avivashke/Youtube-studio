@@ -363,6 +363,46 @@ def render_frame(
     return np.array(img)
 
 
+def generate_voiceover(spec: dict, out_mp3: str) -> float:
+    """Synthesizes free Hebrew/English voiceover via edge-tts. Returns duration in seconds or 0 on skip/error."""
+    voice = spec.get("voice", "none")
+    if not voice or voice == "none":
+        return 0.0
+
+    script_text = (spec.get("voiceoverText") or "").strip()
+    if not script_text:
+        parts = [spec.get("hook", ""), spec.get("subtitle", "")]
+        parts.extend(spec.get("points", [])[:3])
+        parts.append(spec.get("cta", ""))
+        script_text = ". ".join(p.strip() for p in parts if p and p.strip())
+
+    if not script_text:
+        return 0.0
+
+    try:
+        import asyncio
+        import edge_tts
+
+        async def _synth():
+            comm = edge_tts.Communicate(script_text, voice=voice, rate="+6%")
+            await comm.save(out_mp3)
+
+        asyncio.run(_synth())
+        probe = subprocess.check_output(
+            [
+                "ffprobe",
+                "-v", "error",
+                "-show_entries", "format=duration",
+                "-of", "default=noprint_wrappers=1:nokey=1",
+                out_mp3,
+            ],
+            stderr=subprocess.DEVNULL,
+        )
+        return float(probe.decode().strip())
+    except Exception:
+        return 0.0
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--spec", required=True, help="Path to JSON spec file")
@@ -377,6 +417,13 @@ def main():
     width, height = (720, 1280) if aspect == "9:16" else (1280, 720)
     fps = int(spec.get("fps", 30))
     duration = float(spec.get("duration", 8.0))
+
+    vo_path = tempfile.mktemp(suffix=".mp3")
+    vo_dur = generate_voiceover(spec, vo_path)
+    has_vo = vo_dur > 0.2 and os.path.exists(vo_path)
+    if has_vo:
+        duration = max(duration, vo_dur + 0.8)
+
     total_frames = max(30, int(fps * duration))
     theme_key = spec.get("theme", "editorial")
     theme = THEMES.get(theme_key, THEMES["editorial"])
@@ -394,7 +441,7 @@ def main():
 
     os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
 
-    # Pipe raw RGB frames directly into FFmpeg + generate subtle ambient synth beat
+    # Pipe raw RGB frames directly into FFmpeg + ambient beat (+ optional edge-tts voiceover mix)
     cmd = [
         "ffmpeg",
         "-y",
@@ -405,7 +452,16 @@ def main():
         "-r", str(fps),
         "-i", "-",
         "-f", "lavfi",
-        "-i", f"aevalsrc=0.06*sin(2*PI*220*t)*exp(-mod(t\\,0.5)*5)+0.03*sin(2*PI*440*t):d={duration}",
+        "-i", f"aevalsrc=0.04*sin(2*PI*220*t)*exp(-mod(t\\,0.5)*5)+0.02*sin(2*PI*440*t):d={duration}",
+    ]
+    if has_vo:
+        cmd.extend([
+            "-i", vo_path,
+            "-filter_complex", "[1:a]volume=0.45[bg];[2:a]volume=1.35[vo];[bg][vo]amix=inputs=2:duration=longest:dropout_transition=2[aout]",
+            "-map", "0:v",
+            "-map", "[aout]",
+        ])
+    cmd.extend([
         "-c:v", "libx264",
         "-preset", "veryfast",
         "-pix_fmt", "yuv420p",
@@ -414,7 +470,7 @@ def main():
         "-shortest",
         "-movflags", "+faststart",
         args.output,
-    ]
+    ])
 
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 
@@ -429,11 +485,16 @@ def main():
     proc.stdin.close()
     err = proc.stderr.read()
     proc.wait()
+    if os.path.exists(vo_path):
+        try:
+            os.unlink(vo_path)
+        except OSError:
+            pass
     if proc.returncode != 0:
         print(err.decode("utf-8", errors="ignore"), file=sys.stderr)
         sys.exit(proc.returncode)
 
-    print(json.dumps({"status": "done", "output": args.output, "frames": total_frames}))
+    print(json.dumps({"status": "done", "output": args.output, "frames": total_frames, "voiceover": has_vo}))
 
 
 if __name__ == "__main__":
