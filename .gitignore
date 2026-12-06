@@ -4,6 +4,9 @@ data/
 outputs/*.mp4
 !outputs/.gitkeep
 .env
+.dev.vars
+__pycache__/
+*.pyc
 .DS_Store
 wan2gp/client_secret.json
 wan2gp/token.json
