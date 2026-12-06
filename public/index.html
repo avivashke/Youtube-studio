@@ -378,7 +378,89 @@
         </div>
       </section>
 
-      <!-- VIEW 4: LOCAL GPU & YOUTUBE SCRIPTS -->
+      <!-- VIEW 4: DIRECT YOUTUBE CONNECT & AUTO-PUBLISH -->
+      <section class="view" id="view-youtube">
+        <div class="editorial-header">
+          <div>
+            <div class="editorial-kicker"><span>פרסום ישיר מהאתר לערוץ היוטיוב שלך ($0 Quota)</span></div>
+            <div class="editorial-title-row">
+              <span class="editorial-num">07</span>
+              <h1 class="hero-heading">חיבור ופרסום ישיר ליוטיוב.</h1>
+            </div>
+            <p class="hero-desc">
+              חבר את ערוץ היוטיוב שלך פעם אחת דרך Google OAuth — וכל סרטון שתרנדר בסטודיו יוכל לעלות ולהתוזמן אוטומטית ישירות מהאתר לערוץ שלך!
+            </p>
+          </div>
+          <span class="llm-badge" id="yt-status-pill">לא מחובר ליוטיוב</span>
+        </div>
+
+        <div class="two-col">
+          <div class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title">1. חיבור ערוץ יוטיוב (OAuth 2.0)</h2>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label>Authorized Redirect URI (להעתקה ל-Google Cloud Console)</label>
+                <div style="display:flex;gap:8px;">
+                  <input id="yt-redirect-uri" type="text" readonly style="direction:ltr;font-family:var(--font-mono);font-size:12px;" />
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-copy-redirect">העתק</button>
+                </div>
+              </div>
+              <div class="field">
+                <label for="yt-client-id">Google OAuth Client ID (סוג Web application)</label>
+                <input id="yt-client-id" type="text" placeholder="123456789-xxxx.apps.googleusercontent.com" style="direction:ltr;" />
+              </div>
+              <div class="field">
+                <label for="yt-client-secret">Google OAuth Client Secret</label>
+                <input id="yt-client-secret" type="password" placeholder="GOCSPX-..." style="direction:ltr;" />
+              </div>
+              <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-primary" id="btn-connect-youtube">חבר ערוץ יוטיוב עכשיו</button>
+                <button type="button" class="btn btn-ghost" id="btn-disconnect-youtube" style="display:none;">נתק ערוץ</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title">2. העלאה ותזמון ישיר מהאתר</h2>
+            </div>
+            <form class="form-grid" id="form-youtube-upload">
+              <div class="field">
+                <label for="yt-up-title">כותרת ה-Short</label>
+                <input id="yt-up-title" type="text" value="5 סרטונים ביום באפס קרדיטים 🔥 #shorts" required />
+              </div>
+              <div class="field">
+                <label for="yt-up-desc">תיאור הסרטון</label>
+                <textarea id="yt-up-desc" rows="3">נוצר ופורסם אוטומטית דרך Wan2GP Studio — מערכת וידאו ומושן-גרפיקס מקוד פתוח.</textarea>
+              </div>
+              <div class="form-row-2">
+                <div class="field">
+                  <label for="yt-up-privacy">פרטיות</label>
+                  <select id="yt-up-privacy">
+                    <option value="private" selected>Private (מומלץ לבדיקה)</option>
+                    <option value="unlisted">Unlisted (לא רשום)</option>
+                    <option value="public">Public (ציבורי מיד)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="yt-up-schedule">תזמון פרסום (אופציונלי)</label>
+                  <input id="yt-up-schedule" type="datetime-local" style="direction:ltr;" />
+                </div>
+              </div>
+              <label style="display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;cursor:pointer;">
+                <input type="checkbox" id="yt-auto-upload" />
+                העלה אוטומטית ליוטיוב מיד בסיום כל רינדור בסטודיו המושן
+              </label>
+              <button type="submit" class="btn btn-dark" id="btn-upload-youtube-now">העלה את הסרטון האחרון ליוטיוב 🚀</button>
+              <div id="yt-upload-result" style="font-family:var(--font-mono);font-size:12.5px;direction:ltr;"></div>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 5: LOCAL GPU & YOUTUBE SCRIPTS -->
       <section class="view" id="view-scripts">
         <div class="editorial-header">
           <div>

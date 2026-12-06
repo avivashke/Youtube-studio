@@ -297,6 +297,80 @@ export default {
       });
     }
 
+    // YouTube OAuth 2.0 — Start Auth Flow (uses Worker secrets or client_id query param)
+    if (pathname === '/api/youtube/auth' && request.method === 'GET') {
+      const clientId = url.searchParams.get('client_id') || env.YOUTUBE_CLIENT_ID || '';
+      const clientSecret = url.searchParams.get('client_secret') || '';
+      if (!clientId) {
+        return jsonResponse({ ok: false, error: 'Missing YouTube OAuth Client ID' }, 400);
+      }
+      const redirectUri = `${url.origin}/api/youtube/callback`;
+      const statePayload = btoa(JSON.stringify({ clientId, clientSecret }));
+      const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+      authUrl.searchParams.set('client_id', clientId);
+      authUrl.searchParams.set('redirect_uri', redirectUri);
+      authUrl.searchParams.set('response_type', 'code');
+      authUrl.searchParams.set('scope', 'https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly');
+      authUrl.searchParams.set('access_type', 'offline');
+      authUrl.searchParams.set('prompt', 'consent');
+      authUrl.searchParams.set('state', statePayload);
+      return Response.redirect(authUrl.toString(), 302);
+    }
+
+    // YouTube OAuth 2.0 — Exchange Code for Tokens
+    if (pathname === '/api/youtube/callback' && request.method === 'GET') {
+      const code = url.searchParams.get('code');
+      const stateRaw = url.searchParams.get('state') || '';
+      const errParam = url.searchParams.get('error');
+      if (errParam || !code) {
+        return Response.redirect(`${url.origin}/#yt_error=${encodeURIComponent(errParam || 'missing_code')}`, 302);
+      }
+      let parsedState = {};
+      try {
+        parsedState = JSON.parse(atob(stateRaw));
+      } catch {}
+
+      const clientId = parsedState.clientId || env.YOUTUBE_CLIENT_ID || '';
+      const clientSecret = parsedState.clientSecret || env.YOUTUBE_CLIENT_SECRET || '';
+      const redirectUri = `${url.origin}/api/youtube/callback`;
+
+      const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          code,
+          client_id: clientId,
+          client_secret: clientSecret,
+          redirect_uri: redirectUri,
+          grant_type: 'authorization_code',
+        }),
+      });
+      const tokenData = await tokenRes.json();
+      if (!tokenRes.ok || !tokenData.access_token) {
+        return Response.redirect(
+          `${url.origin}/#yt_error=${encodeURIComponent(tokenData.error_description || tokenData.error || 'token_exchange_failed')}`,
+          302
+        );
+      }
+
+      // Fetch connected channel name
+      let channelTitle = 'Connected YouTube Channel';
+      try {
+        const chRes = await fetch('https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true', {
+          headers: { Authorization: `Bearer ${tokenData.access_token}` },
+        });
+        const chJson = await chRes.json();
+        channelTitle = chJson.items?.[0]?.snippet?.title || channelTitle;
+      } catch {}
+
+      const hash = new URLSearchParams({
+        yt_token: tokenData.access_token,
+        yt_refresh: tokenData.refresh_token || '',
+        yt_channel: channelTitle,
+      }).toString();
+      return Response.redirect(`${url.origin}/#${hash}`, 302);
+    }
+
     // Serve static assets from /public
     if (env.ASSETS) {
       return env.ASSETS.fetch(request);

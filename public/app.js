@@ -654,6 +654,7 @@ document.getElementById('form-motion-render').addEventListener('submit', async (
         progPct.textContent = `${pct}%`;
       });
 
+      lastRenderedBlob = result.blob;
       const filename = `wan2gp-${spec.theme}-${Date.now().toString().slice(-4)}.${result.ext}`;
       const meta = {
         id: `vid-${Date.now()}`,
@@ -668,6 +669,17 @@ document.getElementById('form-motion-render').addEventListener('submit', async (
       renderQueue();
       renderGallery();
       showRecordedPlayer(result.url, filename);
+
+      if (document.getElementById('yt-auto-upload')?.checked && getYtAuth()?.token) {
+        showToast('מעלה אוטומטית ליוטיוב...');
+        const up = await uploadBlobToYouTube(result.blob, {
+          title: `${spec.hook} #shorts`,
+          description: `${spec.subtitle || ''}\nנוצר ופורסם אוטומטית דרך Wan2GP Studio.`,
+          privacy: document.getElementById('yt-up-privacy')?.value || 'private',
+          scheduleIso: null,
+        });
+        showToast(`פורסם אוטומטית ליוטיוב! (${up.id})`);
+      }
     }
 
     badge.textContent = 'DONE · VIDEO READY';
@@ -733,8 +745,184 @@ document.getElementById('btn-download-script').addEventListener('click', () => {
   a.click();
 });
 
+// ===== DIRECT YOUTUBE OAUTH & BROWSER UPLOAD =====
+const YT_STORAGE_KEY = 'wan2gp_youtube_auth_v1';
+let lastRenderedBlob = null;
+
+function getYtAuth() {
+  try {
+    return JSON.parse(localStorage.getItem(YT_STORAGE_KEY) || 'null');
+  } catch {
+    return null;
+  }
+}
+
+function saveYtAuth(auth) {
+  if (!auth) localStorage.removeItem(YT_STORAGE_KEY);
+  else localStorage.setItem(YT_STORAGE_KEY, JSON.stringify(auth));
+  updateYtStatusUI();
+}
+
+function updateYtStatusUI() {
+  const auth = getYtAuth();
+  const pill = document.getElementById('yt-status-pill');
+  const discBtn = document.getElementById('btn-disconnect-youtube');
+  const redirInput = document.getElementById('yt-redirect-uri');
+  if (redirInput) redirInput.value = `${window.location.origin}/api/youtube/callback`;
+
+  if (auth && auth.token) {
+    pill.textContent = `מחובר: ${auth.channel || 'YouTube'}`;
+    pill.style.background = 'rgba(74, 222, 128, 0.16)';
+    pill.style.color = '#15803d';
+    if (discBtn) discBtn.style.display = 'inline-flex';
+  } else {
+    pill.textContent = 'לא מחובר ליוטיוב';
+    pill.style.background = '';
+    pill.style.color = '';
+    if (discBtn) discBtn.style.display = 'none';
+  }
+}
+
+function handleYoutubeHashCallback() {
+  if (!window.location.hash || window.location.hash.length < 2) return;
+  const params = new URLSearchParams(window.location.hash.slice(1));
+  if (params.get('yt_token')) {
+    saveYtAuth({
+      token: params.get('yt_token'),
+      refresh: params.get('yt_refresh') || '',
+      channel: params.get('yt_channel') || 'YouTube Channel',
+      connectedAt: new Date().toISOString(),
+    });
+    history.replaceState(null, '', window.location.pathname);
+    showToast(`ערוץ היוטיוב "${params.get('yt_channel') || ''}" חובר בהצלחה!`);
+    document.getElementById('tab-youtube')?.click();
+  } else if (params.get('yt_error')) {
+    history.replaceState(null, '', window.location.pathname);
+    showToast('שגיאת חיבור יוטיוב: ' + params.get('yt_error'));
+  }
+}
+
+document.getElementById('btn-copy-redirect')?.addEventListener('click', () => {
+  navigator.clipboard.writeText(`${window.location.origin}/api/youtube/callback`);
+  showToast('Redirect URI הועתק ללוח!');
+});
+
+document.getElementById('btn-connect-youtube')?.addEventListener('click', () => {
+  const clientId = document.getElementById('yt-client-id').value.trim();
+  const clientSecret = document.getElementById('yt-client-secret').value.trim();
+  if (!clientId || !clientSecret) {
+    showToast('הזן Client ID ו-Client Secret מ-Google Cloud Console');
+    return;
+  }
+  const authUrl = `/api/youtube/auth?client_id=${encodeURIComponent(clientId)}&client_secret=${encodeURIComponent(clientSecret)}`;
+  window.location.href = authUrl;
+});
+
+document.getElementById('btn-disconnect-youtube')?.addEventListener('click', () => {
+  saveYtAuth(null);
+  showToast('ערוץ היוטיוב נותק');
+});
+
+async function uploadBlobToYouTube(blob, { title, description, privacy, scheduleIso }) {
+  const auth = getYtAuth();
+  if (!auth || !auth.token) {
+    throw new Error('לא מחובר ערוץ יוטיוב — התחבר קודם בלשונית "פרסום ליוטיוב"');
+  }
+
+  const finalTitle = title.toLowerCase().includes('#shorts') ? title : `${title} #shorts`;
+  const statusObj = {
+    privacyStatus: scheduleIso ? 'private' : privacy || 'private',
+    selfDeclaredMadeForKids: false,
+  };
+  if (scheduleIso) statusObj.publishAt = scheduleIso;
+
+  const metadata = {
+    snippet: {
+      title: finalTitle.slice(0, 100),
+      description: (description || '').slice(0, 5000),
+      tags: ['shorts', 'ai', 'wan2gp'],
+      categoryId: '22',
+    },
+    status: statusObj,
+  };
+
+  const boundary = 'wan2gp_boundary_' + Date.now();
+  const metaPart =
+    `--${boundary}\r\n` +
+    `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
+    JSON.stringify(metadata) +
+    `\r\n--${boundary}\r\n` +
+    `Content-Type: ${blob.type || 'video/webm'}\r\n\r\n`;
+  const endPart = `\r\n--${boundary}--`;
+
+  const multipartBody = new Blob([metaPart, blob, endPart], {
+    type: `multipart/related; boundary=${boundary}`,
+  });
+
+  const res = await fetch(
+    'https://www.googleapis.com/upload/youtube/v3/videos?uploadType=multipart&part=snippet,status',
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${auth.token}`,
+        'Content-Type': `multipart/related; boundary=${boundary}`,
+      },
+      body: multipartBody,
+    }
+  );
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error?.message || `YouTube API Error (${res.status})`);
+  }
+  return data;
+}
+
+document.getElementById('form-youtube-upload')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById('btn-upload-youtube-now');
+  const resBox = document.getElementById('yt-upload-result');
+
+  try {
+    let blob = lastRenderedBlob;
+    if (!blob && appState.motionVideos?.[0]?.url) {
+      const r = await fetch(appState.motionVideos[0].url);
+      blob = await r.blob();
+    }
+    if (!blob) {
+      showToast('רנדר קודם סרטון בלשונית "מושן-גרפיקס" לפני ההעלאה');
+      return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = 'מעלה ליוטיוב...';
+    resBox.textContent = 'Uploading video to YouTube Data API v3...';
+
+    const schedVal = document.getElementById('yt-up-schedule').value;
+    const scheduleIso = schedVal ? new Date(schedVal).toISOString() : null;
+
+    const uploaded = await uploadBlobToYouTube(blob, {
+      title: document.getElementById('yt-up-title').value,
+      description: document.getElementById('yt-up-desc').value,
+      privacy: document.getElementById('yt-up-privacy').value,
+      scheduleIso,
+    });
+
+    const ytUrl = `https://youtube.com/shorts/${uploaded.id}`;
+    resBox.innerHTML = `Uploaded! <a href="${ytUrl}" target="_blank" style="color:var(--accent);font-weight:700;">${ytUrl}</a>`;
+    showToast('הסרטון הועלה ליוטיוב בהצלחה! 🚀');
+  } catch (err) {
+    resBox.textContent = 'Error: ' + err.message;
+    showToast('שגיאה בהעלאה: ' + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'העלה את הסרטון האחרון ליוטיוב 🚀';
+  }
+});
+
 // Bootstrap
 async function init() {
+  handleYoutubeHashCallback();
+  updateYtStatusUI();
   try {
     runtimeInfo = await api('/api/health');
     if (runtimeInfo.hasServerFFmpeg) {
