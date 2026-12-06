@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""
+Wan2GP Studio — Full Daily Autopilot (End-to-End, $0 Cost)
+Designed to run automatically every day on an always-on PC (e.g. Asus Windows Scheduled Task or Linux cron):
+  1. Calls Wan2GP Studio LLM API (Cloudflare Workers AI / BYOK) to generate today's Shorts scripts.
+  2. Renders real 30fps 9:16 MP4 videos with free edge-tts voiceover & rotating motion templates.
+  3. Uploads & schedules all videos to YouTube Data API v3 with spaced publishAt times.
+  4. Archives uploaded MP4s into outputs/uploaded/YYYY-MM-DD/ so nothing is ever duplicated.
+"""
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import urllib.request
+from datetime import datetime
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+ENGINE_SCRIPT = ROOT / "engine" / "render_motion.py"
+UPLOAD_SCRIPT = ROOT / "wan2gp" / "upload_youtube.py"
+QUEUE_PATH = ROOT / "wan2gp" / "batch_queue.json"
+OUTPUTS_DIR = ROOT / "outputs"
+LOGS_DIR = ROOT / "logs"
+
+TEMPLATES = ["editorial", "terminal", "kinetic", "blueprint", "studio-red", "magazine"]
+DEFAULT_API_URL = "https://wan2gp-studio.avivashke95.workers.dev/api/episodes/generate"
+
+
+def log(msg: str, log_file: Path):
+    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    line = f"[{ts}] {msg}"
+    print(line, flush=True)
+    with open(log_file, "a", encoding="utf-8") as f:
+        f.write(line + "\n")
+
+
+def fetch_episodes(args, log_file: Path) -> list[dict]:
+    payload = {
+        "channelName": args.channel,
+        "niche": args.niche,
+        "character": args.character,
+        "theme": args.theme,
+        "model": "Wan2.1 · Text2Video 14B",
+        "count": args.count,
+        "visualStyle": "Stylized 3D tactile motion graphics, crisp editorial lighting",
+        "llmProvider": args.llm_provider,
+        "apiKey": args.api_key or os.environ.get("LLM_API_KEY", ""),
+    }
+    req = urllib.request.Request(
+        args.api_url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": "Wan2GP-Studio-Autopilot/1.0",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=45) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            log(f"LLM API responded ({data.get('llmUsed', 'unknown')}) with {len(data.get('episodes', []))} episodes.", log_file)
+            return data.get("episodes", [])
+    except Exception as exc:
+        log(f"API unreachable ({exc}); using local batch fallback.", log_file)
+        today = datetime.now().strftime("%d/%m")
+        return [
+            {
+                "id": f"auto-{i+1}",
+                "code": f"Ep {i+1}",
+                "title": f"Daily Short {i+1}",
+                "heTitle": f"טיפ יומי #{i+1} ({today})",
+                "model": "Code Motion Engine",
+                "resolution": "1080p",
+                "frames": 81,
+                "scenePrompt": f"Motion graphics short about {args.niche}",
+                "negativePrompt": "blurry, watermark",
+                "ytTitle": f"{args.niche} — טיפ #{i+1} 🔥 #shorts",
+                "ytDescription": f"סרטון אוטומטי בנושא {args.theme}. נוצר ב-Wan2GP Studio.",
+            }
+            for i in range(args.count)
+        ]
+
+
+def render_episode_mp4(ep: dict, idx: int, args, out_dir: Path, log_file: Path) -> Path:
+    theme = TEMPLATES[(datetime.now().toordinal() + idx) % len(TEMPLATES)]
+    slug = f"{datetime.now().strftime('%Y%m%d')}-ep{idx+1}-{theme}"
+    out_mp4 = out_dir / f"{slug}.mp4"
+    spec_path = out_dir / f"{slug}-spec.json"
+
+    spec = {
+        "brand": f"{args.channel.upper()} · {ep.get('code', f'Ep {idx+1}')}",
+        "hook": ep.get("heTitle") or ep.get("title") or f"פרק {idx+1}",
+        "subtitle": args.niche,
+        "statBadge": f"EPISODE 0{idx+1} · {theme.upper()}",
+        "pointsTitle": "מה תגלו בסרטון",
+        "points": [
+            ep.get("ytTitle", "").replace("#shorts", "").strip() or ep.get("title", ""),
+            (ep.get("ytDescription", "") or args.theme)[:72],
+            "עקבו לעוד סרטונים חדשים בכל יום",
+        ],
+        "queueTitle": "חמישה ביום · Wan2GP",
+        "cta": "אהבתם? הירשמו לערוץ!",
+        "ctaSub": f"{args.channel} · #shorts",
+        "theme": theme,
+        "aspect": "9:16",
+        "voice": args.voice,
+        "duration": 9.0,
+    }
+    spec_path.write_text(json.dumps(spec, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    log(f"Rendering [{idx+1}/{args.count}] {out_mp4.name} (template={theme}, voice={args.voice})...", log_file)
+    res = subprocess.run(
+        [sys.executable, str(ENGINE_SCRIPT), "--spec", str(spec_path), "--output", str(out_mp4)],
+        capture_output=True,
+        text=True,
+    )
+    try:
+        spec_path.unlink()
+    except OSError:
+        pass
+
+    if res.returncode != 0:
+        log(f"Render ERROR: {res.stderr[-400:]}", log_file)
+        raise RuntimeError(f"Failed rendering {out_mp4.name}")
+
+    log(f"Rendered OK: {out_mp4.name} ({out_mp4.stat().st_size // 1024} KB)", log_file)
+    return out_mp4
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Wan2GP Studio Full Daily Autopilot")
+    parser.add_argument("--channel", default="Future Stack AI", help="YouTube channel display name")
+    parser.add_argument("--niche", default="חדשות AI, אוטומציה וטכנולוגיה עתידית", help="Channel niche")
+    parser.add_argument("--character", default="סוכן AI חכם", help="Main subject/character")
+    parser.add_argument("--theme", default="איך אוטומציה חכמה חוסכת שעות כל יום", help="Episode angle/theme")
+    parser.add_argument("--count", type=int, default=2, help="Shorts per day (recommend 2 for Week 1, then 5)")
+    parser.add_argument("--voice", default="he-IL-AvriNeural", help="edge-tts voice or 'none'")
+    parser.add_argument("--llm-provider", default="workers-ai", choices=["workers-ai", "anthropic", "openai", "gemini"])
+    parser.add_argument("--api-key", default="", help="Optional BYOK LLM key (or set LLM_API_KEY env var)")
+    parser.add_argument("--api-url", default=DEFAULT_API_URL)
+    parser.add_argument("--privacy", default="private", choices=["private", "unlisted", "public"])
+    parser.add_argument("--schedule-hours", type=float, default=6.0, help="Hours between scheduled YouTube uploads")
+    parser.add_argument("--dry-run", action="store_true", help="Render real MP4s, but skip actual YouTube API upload")
+    args = parser.parse_args()
+
+    today_str = datetime.now().strftime("%Y-%m-%d")
+    LOGS_DIR.mkdir(parents=True, exist_ok=True)
+    today_out_dir = OUTPUTS_DIR / "pending" / today_str
+    archive_dir = OUTPUTS_DIR / "uploaded" / today_str
+    today_out_dir.mkdir(parents=True, exist_ok=True)
+    log_file = LOGS_DIR / f"autopilot-{today_str}.log"
+
+    log("============================================================", log_file)
+    log(f"Starting Wan2GP Daily Autopilot | Channel: {args.channel} | Count: {args.count}", log_file)
+
+    # 1. Generate episodes
+    episodes = fetch_episodes(args, log_file)
+    queue_data = {
+        "generatedAt": datetime.now().isoformat(),
+        "channel": args.channel,
+        "model": "Code Motion + Wan2GP",
+        "creditsUsed": 0,
+        "episodes": [
+            {
+                "index": i + 1,
+                "id": ep.get("id", f"ep-{i+1}"),
+                "title": f"{ep.get('code', f'Ep {i+1}')} · {ep.get('title', '')}",
+                "scenePrompt": ep.get("scenePrompt", ""),
+                "negativePrompt": ep.get("negativePrompt", ""),
+                "youtube": {
+                    "title": ep.get("ytTitle", f"{ep.get('heTitle', 'Short')} #shorts"),
+                    "description": ep.get("ytDescription", ""),
+                },
+            }
+            for i, ep in enumerate(episodes)
+        ],
+    }
+    QUEUE_PATH.write_text(json.dumps(queue_data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # 2. Render MP4s with voiceover
+    rendered_files = []
+    for idx, ep in enumerate(episodes):
+        mp4_path = render_episode_mp4(ep, idx, args, today_out_dir, log_file)
+        rendered_files.append(mp4_path)
+
+    # 3. Upload & schedule to YouTube
+    upload_cmd = [
+        sys.executable,
+        str(UPLOAD_SCRIPT),
+        "--queue", str(QUEUE_PATH),
+        "--outputs-dir", str(today_out_dir),
+        "--privacy", args.privacy,
+        "--schedule-hours", str(args.schedule_hours),
+    ]
+    if args.dry_run:
+        upload_cmd.append("--dry-run")
+
+    log(f"Running YouTube uploader: {' '.join(upload_cmd)}", log_file)
+    up_res = subprocess.run(upload_cmd, capture_output=True, text=True)
+    log(up_res.stdout.strip(), log_file)
+    if up_res.returncode != 0:
+        log(f"Upload ERROR: {up_res.stderr.strip()}", log_file)
+        sys.exit(up_res.returncode)
+
+    # 4. Archive uploaded videos if real upload succeeded
+    if not args.dry_run:
+        archive_dir.mkdir(parents=True, exist_ok=True)
+        for mp4 in rendered_files:
+            shutil.move(str(mp4), str(archive_dir / mp4.name))
+        log(f"Archived {len(rendered_files)} uploaded MP4s to {archive_dir}", log_file)
+
+    log("Daily Autopilot completed successfully!", log_file)
+
+
+if __name__ == "__main__":
+    main()

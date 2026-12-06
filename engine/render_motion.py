@@ -387,7 +387,7 @@ def generate_voiceover(spec: dict, out_mp3: str) -> float:
             comm = edge_tts.Communicate(script_text, voice=voice, rate="+6%")
             await comm.save(out_mp3)
 
-        asyncio.run(_synth())
+        asyncio.run(asyncio.wait_for(_synth(), timeout=15))
         probe = subprocess.check_output(
             [
                 "ffprobe",
