@@ -11,9 +11,11 @@ Designed to run automatically every day on an always-on PC (e.g. Asus Windows Sc
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import urllib.parse
 import urllib.request
 from datetime import datetime
 from pathlib import Path
@@ -35,6 +37,22 @@ def log(msg: str, log_file: Path):
     print(line, flush=True)
     with open(log_file, "a", encoding="utf-8") as f:
         f.write(line + "\n")
+
+
+def send_whatsapp(phone: str, api_key: str, text: str, log_file: Path):
+    """Sends a free WhatsApp notification via CallMeBot API if phone & api_key are configured."""
+    phone = (phone or "").strip().lstrip("+")
+    api_key = (api_key or "").strip()
+    if not phone or not api_key:
+        return
+    try:
+        qs = urllib.parse.urlencode({"phone": phone, "text": text, "apikey": api_key})
+        url = f"https://api.callmebot.com/whatsapp.php?{qs}"
+        req = urllib.request.Request(url, headers={"User-Agent": "Wan2GP-Studio-Autopilot/1.0"})
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            log(f"WhatsApp notification sent to +{phone} (HTTP {resp.status}).", log_file)
+    except Exception as exc:
+        log(f"WhatsApp notification skipped/failed: {exc}", log_file)
 
 
 def fetch_episodes(args, log_file: Path) -> list[dict]:

@@ -11,7 +11,9 @@ param(
   [string]$RunTime = "08:00",
   [int]$DailyCount = 2,
   [double]$ScheduleHours = 6,
-  [string]$Privacy = "private"
+  [string]$Privacy = "private",
+  [string]$WhatsAppPhone = "972586735953",
+  [string]$WhatsAppKey = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -53,7 +55,10 @@ python -m pip install -r requirements.txt -q
 # 4. Register Windows Scheduled Task (runs daily even if logged off)
 Write-Host "[4/5] Creating Windows Scheduled Task 'Wan2GP-Daily-Autopilot' at $RunTime daily..." -ForegroundColor Yellow
 $pythonPath = (Get-Command python).Source
-$argsStr = "wan2gp\daily_autopilot.py --count $DailyCount --schedule-hours $ScheduleHours --privacy $Privacy"
+$argsStr = "wan2gp\daily_autopilot.py --count $DailyCount --schedule-hours $ScheduleHours --privacy $Privacy --whatsapp-phone $WhatsAppPhone"
+if ($WhatsAppKey -ne "") {
+  $argsStr = "$argsStr --whatsapp-key $WhatsAppKey"
+}
 $action = New-ScheduledTaskAction -Execute $pythonPath -Argument $argsStr -WorkingDirectory $InstallDir
 $trigger = New-ScheduledTaskTrigger -Daily -At $RunTime
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -DontStopIfGoingOnBatteries -AllowStartIfOnBatteries
