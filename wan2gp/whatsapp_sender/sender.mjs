@@ -39,7 +39,7 @@ loadEnvFile();
 const PORT = Number(process.env.WA_SEND_PORT) || 4477;
 const HOST = '127.0.0.1'; // מאזין רק למקומי — לא נגיש מהרשת
 const TOKEN = String(process.env.WA_SEND_TOKEN || '').trim();
-let activePairPhone = String(process.env.WA_PAIR_PHONE || '').replace(/\D+/g, '');
+let activePairPhone = normalizePhone(process.env.WA_PAIR_PHONE || '');
 
 function log(...parts) {
   const line = `[${new Date().toLocaleString('he-IL')}] ${parts.join(' ')}`;
@@ -96,7 +96,12 @@ let isOpen = false;
 let pairingCode = '';
 let pairingPhone = '';
 let pairAttempted = false;
+let pairFailures = 0;
 let selfJid = '';
+// הברקוד נשמר בזיכרון ומוגש משם — כך אין מרוץ קבצים והתמונה תמיד שלמה.
+let qrText = '';
+let qrVersion = 0;
+let qrUpdatedAt = '';
 
 function currentStatus() {
   return {
@@ -104,7 +109,9 @@ function currentStatus() {
     phone: selfJid ? selfJid.split('@')[0].split(':')[0] : '',
     pairCode: pairingCode,
     pairPhone: pairingPhone,
-    qrAvailable: fs.existsSync(QR_PATH),
+    qrAvailable: Boolean(qrText),
+    qrVersion,
+    qrUpdatedAt,
     updatedAt: new Date().toISOString(),
   };
 }
@@ -119,12 +126,42 @@ async function requestPairingCode() {
     log(`🔢 קוד התאמה למספר ${activePairPhone}: ${pairingCode} — הזן אותו בוואטסאפ: הגדרות → מכשירים מקושרים → קישור עם מספר טלפון.`);
   } catch (error) {
     pairAttempted = false;
-    log(`⚠️ בקשת קוד התאמה נכשלה (${error.message}) — סרוק את הברקוד במקום.`);
+    pairFailures += 1;
+    log(`⚠️ בקשת קוד התאמה למספר ${activePairPhone} נכשלה (${error.message}).`);
+    // ברגע שביקשנו קוד התאמה וואטסאפ מפסיק לשלוח ברקודים. אם הקוד לא נוצר,
+    // חוזרים למסלול הסריקה כדי שלא ניתקע בלי שום דרך להתחבר.
+    if (!qrText && pairFailures >= 2) {
+      log('עובר לברקוד לסריקה (בלי קוד התאמה)…');
+      await restart(false);
+    }
   }
+}
+
+// מפעיל חיבור מחדש. withPair=false מנקה את מספר הטלפון כדי שוואטסאפ יחזיר ברקוד סריקה.
+async function restart(withPair) {
+  pairAttempted = false;
+  pairingCode = '';
+  pairingPhone = '';
+  if (!withPair) activePairPhone = '';
+  isOpen = false;
+  qrText = '';
+  qrVersion += 1;
+  try {
+    if (sock) {
+      sock.ev.removeAllListeners('connection.update');
+      try { sock.end(undefined); } catch { /* ignore */ }
+    }
+  } catch { /* ignore */ }
+  sock = null;
+  await connect();
 }
 
 async function connect() {
   fs.mkdirSync(AUTH_DIR, { recursive: true });
+  // חיבור חדש = אפשר לבקש קוד התאמה חדש (הקוד הקודם כבר פג תוקף).
+  pairAttempted = false;
+  pairingCode = '';
+  pairingPhone = '';
   const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
   sock = makeWASocket({
     auth: state,
@@ -138,24 +175,26 @@ async function connect() {
   });
 
   sock.ev.on('creds.update', saveCreds);
-  if (activePairPhone) await requestPairingCode();
+  // בקשת קוד התאמה נשלחת רק אחרי שוואטסאפ סיים את החיבור (ב־handle של הברקוד).
+  // בקשה מוקדמת מדי נדחה עם Connection Closed — ואז גם אין ברקוד לסריקה.
 
   sock.ev.on('connection.update', async (update) => {
     const { connection, lastDisconnect, qr } = update;
     if (qr) {
+      qrText = qr;
+      qrVersion += 1;
+      qrUpdatedAt = new Date().toISOString();
       qrcodeTerminal.generate(qr, { small: true });
-      try {
-        await QRCode.toFile(QR_PATH, qr, { width: 460, margin: 1 });
-        log('📱 נוצר QR חדש — פתח http://127.0.0.1:4477/ וסרוק מהטלפון: וואטסאפ → הגדרות → מכשירים מקושרים → קישור מכשיר.');
-      } catch (error) {
-        log(`לא הצלחתי לשמור את ה-QR לתמונה (${error.message}) — סרוק את הקוד שמודפס למעלה.`);
-      }
+      log('📱 נוצר ברקוד חדש — פתח http://127.0.0.1:4477/ וסרוק מהטלפון: וואטסאפ → הגדרות → מכשירים מקושרים → קישור מכשיר.');
       await requestPairingCode();
     }
     if (connection === 'open') {
       isOpen = true;
       selfJid = String(sock.user?.id || '');
       pairingCode = '';
+      pairingPhone = '';
+      qrText = '';
+      qrVersion += 1;
       log(`✅ הוואטסאפ מחובר (${selfJid}). ההודעות יישלחו מהמספר הזה אל עצמו.`);
       try { fs.existsSync(QR_PATH) && fs.unlinkSync(QR_PATH); } catch { /* ignore */ }
     }
@@ -212,7 +251,6 @@ function readBody(req) {
 const FILES = {
   '/': { file: 'qr.html', type: 'text/html; charset=utf-8' },
   '/qr.html': { file: 'qr.html', type: 'text/html; charset=utf-8' },
-  '/qr.png': { file: 'qr.png', type: 'image/png' },
 };
 
 const server = http.createServer(async (req, res) => {
@@ -230,6 +268,40 @@ const server = http.createServer(async (req, res) => {
     pairAttempted = false;
     await requestPairingCode();
     sendJson(res, 200, { ok: true });
+    return;
+  }
+
+  // הצגת ברקוד לסריקה: מפעיל חיבור מחדש בלי בקשת קוד התאמה.
+  if (pathname === '/use-qr' && req.method === 'POST') {
+    await restart(false);
+    sendJson(res, 200, { ok: true });
+    return;
+  }
+
+  // תמונת הברקוד נבנית מהברקוד החי שבזיכרון — תמיד שלמה ועדכנית.
+  if (pathname === '/qr.png') {
+    if (qrText) {
+      try {
+        const png = await QRCode.toBuffer(qrText, {
+          type: 'png',
+          width: 640,
+          margin: 4,
+          errorCorrectionLevel: 'M',
+        });
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store, no-cache, must-revalidate' });
+        res.end(png);
+        return;
+      } catch (error) {
+        log(`לא הצלחתי לייצר את תמונת הברקוד (${error.message}).`);
+      }
+    }
+    if (fs.existsSync(QR_PATH)) {
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store, no-cache, must-revalidate' });
+      fs.createReadStream(QR_PATH).pipe(res);
+      return;
+    }
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('הברקוד עוד לא נוצר — השולח עדיין מתחבר. רענן בעוד כמה שניות.');
     return;
   }
 
