@@ -94,20 +94,18 @@ CallMeBot מחליף מספרים כל כמה חודשים, ובאתר שלו כ
 > והשולח בוואטסאפ — כולם בחינם במכסות שמכסות בהרחבה את השימוש הזה (2–5 סרטונים ביום, הודעה אחת ביום).
 
 ### 2.1 Google Cloud — הצעדים המדויקים (החלק הקריטי)
-1. <https://console.cloud.google.com> → צור פרויקט חדש (למשל `wan2gp-autopilot`).
-2. **APIs & Services → Library** → חפש **YouTube Data API v3** → **Enable**.
-3. **APIs & Services → OAuth consent screen**:
-   - User type: **External**.
-   - מלא שם אפליקציה, מייל תמיכה, מייל מפתח.
-   - **Scopes** → הוסף `https://www.googleapis.com/auth/youtube.upload`.
-   - **Test users** → הוסף את חשבון הגוגל של הערוץ.
-4. **חשוב מאוד:** אחרי שהכל עובד, שנה Publishing status מ-**Testing** ל-**In production**.
-   אפליקציה חיצונית בסטטוס Testing מקבלת refresh token שפג **אחרי 7 ימים** — ואז הפייפליין נופל עם `invalid_grant` כל שבוע. במצב production (גם לא מאומת) הטוקן לא פג.
-5. **APIs & Services → Credentials → Create credentials → OAuth client ID → Desktop app** → **Download JSON** → שמור בשם
-   `wan2gp\client_secret.json` (הקובץ ב-.gitignore, לא נדחף לריפו).
-6. הרצה ראשונה פותחת דפדפן לאישור — זה יוצר `wan2gp\token.json`. מאותו רגע אין צורך בדפדפן.
+1. פתח <https://console.cloud.google.com/auth/overview/personal> — זה מסלול **Personal mode** החדש של גוגל: בלי אימות אפליקציה, בלי מסך "אפליקציה לא מאומתת", ובלי פקיעת טוקן אחרי 7 ימים.
+   - **Personal mode project** — השאר את `personal-mode-app` או צור חדש → **Continue**.
+   - **Application type**: **Desktop app** → **Continue**.
+   - סמן את תיבת ה-**Terms of Service** → **Continue**.
+   - בחלון **"OAuth client created"** לחץ **Download JSON** מיד — הסוד לא מוצג שוב אחרי שסוגרים.
+2. באותו פרויקט (בורר הפרויקט למעלה): **APIs & Services → Library** → חפש **YouTube Data API v3** → **Enable**. אם הופיעה אזהרה "Some requested APIs could not be auto-enabled" — זה בדיוק הצעד החסר.
+3. שנה את שם הקובץ ל-`client_secret.json` והעבר ל-`C:\Users\aviva\Youtube-studio\wan2gp\client_secret.json` (הקובץ ב-.gitignore, לא נדחף לריפו).
+4. אין צורך להצהיר scope במסך **Data Access** — הסקריפט מבקש `youtube.upload` בזמן ההתחברות.
+5. הרצה ראשונה פותחת דפדפן לאישור — זה יוצר `wan2gp\token.json`. מאותו רגע אין צורך בדפדפן.
 
-> **מכסת API:** ברירת המחדל היא 100 קריאות `videos.insert` ביום ו-10,000 יחידות ליום לשאר הקריאות — כלומר עד 100 Shorts ביום, הרבה מעבר ל-2–5 שאתה מייצר. אין כאן עלות.
+> **נתקעת עם פרויקט External על "Publish app"?** עזוב אותו ופתח פרויקט Personal mode חדש — לפייפליין הזה חשוב רק קובץ ה-JSON שתוריד.
+> **מכסת API:** 10,000 יחידות ליום ועד 100 העלאות ביום — כלומר הרבה מעבר ל-2–5 Shorts שאתה מייצר. אין כאן עלות.
 
 ---
 
@@ -117,10 +115,10 @@ CallMeBot מחליף מספרים כל כמה חודשים, ובאתר שלו כ
 
 ```powershell
 # מתוך תיקיית הריפו (אם עוד לא clone):
-git clone https://github.com/avivashke/Youtube-studio.git "$env:USERPROFILE\wan2gp-studio"
+git clone https://github.com/avivashke/Youtube-studio.git "$env:USERPROFILE\Youtube-studio"
 
 # התקנה + משימה יומית + בדיקת התראות (בחר את מסלול ההתראות שלך):
-powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\wan2gp-studio\wan2gp\setup_asus_windows.ps1" `
+powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\Youtube-studio\wan2gp\setup_asus_windows.ps1" `
   -TelegramToken "123456:AA..." -TelegramChat "987654321" `
   -DailyCount 2 -ScheduleHours 6 -Privacy private
 ```
@@ -134,7 +132,7 @@ powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\wan2gp-studio\wan2gp\
 ## 4. הרצה ראשונה (ידנית, פעם אחת)
 
 ```powershell
-cd "$env:USERPROFILE\wan2gp-studio"
+cd "$env:USERPROFILE\Youtube-studio"
 python wan2gp\daily_autopilot.py --count 1 --dry-run      # מרנדר MP4 בלי להעלות
 python wan2gp\daily_autopilot.py --count 1 --privacy private   # פותח דפדפן לאישור YouTube, מעלה, שולח דיווח
 ```

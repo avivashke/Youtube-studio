@@ -64,44 +64,56 @@ git --version
 
 ## 3. Google Cloud — YouTube Data API v3 + OAuth client (**the critical part**)
 
-1. Open <https://console.cloud.google.com> and sign in with the **same** Google account.
-2. Top bar → project selector → **"New project"** → Name: `wan2gp-autopilot` → **"Create"** →
-   wait for the notification, then make sure the project selector shows `wan2gp-autopilot`.
-3. Left menu (☰) → **"APIs & Services" → "Library"**.
-4. Search `YouTube Data API v3` → open it → click **"Enable"**.
-5. Left menu → **"APIs & Services" → "OAuth consent screen"**
-   (newer consoles show this as **"Google Auth Platform" → "Branding"/"Audience"**):
-   - **Audience / User type**: choose **External** → **"Create"** (or **"Get started"**).
-   - App name: `Wan2GP Autopilot`; User support email: your Gmail;
-     Developer contact email: your Gmail → **"Save and continue"**.
-   - **Scopes** → **"Add or remove scopes"** → paste
-     `https://www.googleapis.com/auth/youtube.upload` → tick it → **"Update"** →
-     **"Save and continue"**.
-   - **Test users** → **"+ Add users"** → add your own Gmail → **"Save and continue"** →
-     **"Back to dashboard"**.
-6. **Publishing status — do not skip.** On the OAuth consent screen / Audience page click
-   **"Publish app"** (confirm). It becomes **"In production"**.
-   Why: while the app is in **Testing**, Google expires the refresh token after **7 days** and the
-   daily job dies every week with `invalid_grant: Token has been expired or revoked`.
-   You do **not** need Google's verification for a personal app that only you authorize — you will
-   see a **"Google hasn't verified this app"** screen during the first login: click
-   **"Advanced" → "Go to Wan2GP Autopilot (unsafe)"**.
-7. Left menu → **"APIs & Services" → "Credentials"** →
-   **"+ Create credentials" → "OAuth client ID"**.
-   - **Application type**: **Desktop app** → Name: `wan2gp-desktop` → **"Create"**.
-   - In the dialog click **"Download JSON"**.
-8. Rename the downloaded file to `client_secret.json` and put it at:
+1. Open <https://console.cloud.google.com> and sign in with the **same** Google account that owns the
+   YouTube channel. Do **not** create a project by hand — step 2 creates one for you.
+2. Create the OAuth app in **Personal mode** — the one path that needs **no verification**, shows
+   **no** "unverified app" screen, and has no 7-day token expiry. Open
+   <https://console.cloud.google.com/auth/overview/personal>:
+   - **Personal mode project**: keep the suggested `personal-mode-app`, or click
+     **"Create a new project"** → **"Continue"**.
+   - **Application type**: **Desktop app** → **"Continue"**.
+   - Tick the **Terms of Service** checkbox → **"Continue"**.
+   - In the **"OAuth client created"** dialog click **"Download JSON"** right away — the client
+     secret is never shown again after you close that dialog.
+
+   Personal mode is bound to the one Google account that created it and has no **Testing** publishing
+   status, so the 7-day refresh-token expiry that breaks **Testing** (External) apps does not apply.
+   It cannot be switched to External later; if you ever need a public app, make a second project.
+
+   > Already started an **External** project and stuck on **"Publish app"** or on a verification
+   > prompt? Abandon it and do the Personal-mode flow above in a fresh project — only the downloaded
+   > JSON file matters to this pipeline.
+3. Enable the API in **that same project**: top-bar project selector → `personal-mode-app` → ☰ →
+   **"APIs & Services" → "Library"** → search `YouTube Data API v3` → **"Enable"**. (If you saw
+   "Some requested APIs could not be auto-enabled", this is the missing step.)
+   In Personal mode you do **not** have to declare the scope on the **Data Access** page — the script
+   requests `https://www.googleapis.com/auth/youtube.upload` at sign-in time.
+4. Rename the downloaded file to `client_secret.json` and put it at:
 
    ```
-   C:\Users\<you>\wan2gp-studio\wan2gp\client_secret.json
+   C:\Users\<you>\Youtube-studio\wan2gp\client_secret.json
    ```
 
    Never commit it — it is already in `.gitignore`.
-9. First run opens a browser once, you approve, and `wan2gp\token.json` is created. After that the
+5. First run opens a browser once, you approve, and `wan2gp\token.json` is created. After that the
    daily job never needs a browser.
 
 **Quota (free):** 10,000 units/day, and a `videos.insert` costs 1 unit with a cap of **100 uploads
 per day**. You upload 2–5. Nothing to pay, ever, at this volume.
+
+### If the OAuth step blocks you
+
+| What you see | What it means | Fix |
+|---|---|---|
+| The old **“OAuth consent screen”** menu is gone; you land on **Google Auth Platform** | The console was renamed | Use the Personal mode link in step 2 — do not hunt for the old menu |
+| **“Publish app”** is greyed out, or clicking it opens a verification form | You are on an **External** project that wants brand/scope verification | Abandon it: do the **Personal mode** flow in a new project (step 2) |
+| **“Google hasn't verified this app”** | Unverified External app | **“Advanced” → “Go to … (unsafe)”** — or avoid it entirely with Personal mode |
+| **Error 403: access_denied** / *“The developer hasn't given you access to this app”* | App is **Testing** and your account is not a test user | Add your Gmail under **Audience → Test users**, or switch to Personal mode |
+| **Error 401: invalid_client** / *“The OAuth client was not found”* | `client_secret.json` belongs to a deleted client or a different project | Download a fresh JSON from **Clients** and replace the file |
+| **redirect_uri_mismatch** / *“Missing required parameter: redirect_uri”* | You created a **Web application** client instead of **Desktop app** | Delete it, create a new client of type **Desktop app** |
+| `invalid_grant: Token has been expired or revoked` | Testing-mode refresh token (7 days), or you revoked access | Delete `wan2gp\token.json`, re-run once with a browser |
+| Browser never opens on the Asus | `run_local_server` could not launch a browser | Copy the URL printed in the console into Edge/Chrome manually; the loopback redirect still works |
+| You authorized before and want a different Google account | The cached token is reused silently | Delete `wan2gp\token.json`, run again, pick the account in the account chooser |
 
 ---
 
@@ -186,7 +198,7 @@ back to local templates automatically if it is unreachable.
 ## 8. Turn it on
 
 ```powershell
-cd $env:USERPROFILE\wan2gp-studio
+cd $env:USERPROFILE\Youtube-studio
 git pull
 
 # one command: free WhatsApp sender + 08:00 daily task + notification config
