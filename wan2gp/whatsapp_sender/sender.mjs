@@ -39,7 +39,10 @@ loadEnvFile();
 const PORT = Number(process.env.WA_SEND_PORT) || 4477;
 const HOST = '127.0.0.1'; // מאזין רק למקומי — לא נגיש מהרשת
 const TOKEN = String(process.env.WA_SEND_TOKEN || '').trim();
-let activePairPhone = normalizePhone(process.env.WA_PAIR_PHONE || '');
+// ברירת המחדל היא ברקוד לסריקה. בקשת קוד התאמה גורמת לוואטסאפ להפסיק לשלוח ברקודים,
+// ולכן היא נשלחת רק אם מבקשים אותה מפורשות מדף החיבור (/pair) או עם WA_AUTO_PAIR=1.
+const AUTO_PAIR = String(process.env.WA_AUTO_PAIR || '').trim() === '1';
+let activePairPhone = AUTO_PAIR ? normalizePhone(process.env.WA_PAIR_PHONE || '') : '';
 
 function log(...parts) {
   const line = `[${new Date().toLocaleString('he-IL')}] ${parts.join(' ')}`;
@@ -102,6 +105,10 @@ let selfJid = '';
 let qrText = '';
 let qrVersion = 0;
 let qrUpdatedAt = '';
+let connectStartedAt = Date.now();
+let lastEventAt = '';
+let lastError = '';
+let warnedNoQr = false;
 
 function currentStatus() {
   return {
@@ -112,6 +119,11 @@ function currentStatus() {
     qrAvailable: Boolean(qrText),
     qrVersion,
     qrUpdatedAt,
+    autoPair: AUTO_PAIR,
+    credsPresent: fs.existsSync(path.join(AUTH_DIR, 'creds.json')),
+    lastEvent: lastEventAt,
+    lastError,
+    uptimeSec: Math.round(process.uptime()),
     updatedAt: new Date().toISOString(),
   };
 }
@@ -123,6 +135,10 @@ async function requestPairingCode() {
     const code = await sock.requestPairingCode(activePairPhone);
     pairingCode = String(code || '').trim();
     pairingPhone = activePairPhone;
+    // מרגע בקשת הקוד וואטסאפ מבטל את הברקוד — לא משאירים בדף ברקוד מת שסריקתו תיכשל.
+    qrText = '';
+    qrUpdatedAt = '';
+    qrVersion += 1;
     log(`🔢 קוד התאמה למספר ${activePairPhone}: ${pairingCode} — הזן אותו בוואטסאפ: הגדרות → מכשירים מקושרים → קישור עם מספר טלפון.`);
   } catch (error) {
     pairAttempted = false;
@@ -156,8 +172,33 @@ async function restart(withPair) {
   await connect();
 }
 
+// מוחק את תיקיית .auth ומתחבר מאפס. משתמשים בזה כשוואטסאפ לא מחזיר ברקוד בכלל
+// (למשל אחרי ניסיונות חיבור קודמים שהותירו קרדנציאלס מקולקלים).
+async function hardReset() {
+  isOpen = false;
+  qrText = '';
+  qrUpdatedAt = '';
+  qrVersion += 1;
+  pairAttempted = false;
+  pairingCode = '';
+  pairingPhone = '';
+  try {
+    if (sock) {
+      sock.ev.removeAllListeners('connection.update');
+      try { sock.end(undefined); } catch { /* ignore */ }
+    }
+  } catch { /* ignore */ }
+  sock = null;
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  try { fs.rmSync(AUTH_DIR, { recursive: true, force: true }); } catch { /* ignore */ }
+  try { fs.existsSync(QR_PATH) && fs.unlinkSync(QR_PATH); } catch { /* ignore */ }
+  await connect();
+}
+
 async function connect() {
   fs.mkdirSync(AUTH_DIR, { recursive: true });
+  connectStartedAt = Date.now();
+  warnedNoQr = false;
   // חיבור חדש = אפשר לבקש קוד התאמה חדש (הקוד הקודם כבר פג תוקף).
   pairAttempted = false;
   pairingCode = '';
@@ -180,6 +221,7 @@ async function connect() {
 
   sock.ev.on('connection.update', async (update) => {
     const { connection, lastDisconnect, qr } = update;
+    lastEventAt = new Date().toISOString();
     if (qr) {
       qrText = qr;
       qrVersion += 1;
@@ -201,6 +243,7 @@ async function connect() {
     if (connection === 'close') {
       isOpen = false;
       const statusCode = lastDisconnect?.error?.output?.statusCode;
+      lastError = String(lastDisconnect?.error?.message || statusCode || 'ללא הודעה');
       const loggedOut = statusCode === DisconnectReason?.loggedOut || statusCode === 401;
       if (loggedOut) {
         log('❌ החיבור בוטל מהטלפון (המכשיר הוסר מהמכשירים המקושרים). מפעיל מחדש כדי להציג QR חדש…');
@@ -275,6 +318,41 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/use-qr' && req.method === 'POST') {
     await restart(false);
     sendJson(res, 200, { ok: true });
+    return;
+  }
+
+  // איפוס מלא: מוחק את תיקיית .auth ומתחבר מאפס — מה שמרפא התחברות תקועה בלי ברקוד.
+  if (pathname === '/reset' && req.method === 'POST') {
+    log('🔄 איפוס החיבור: מוחק את .auth ומתחבר מאפס כדי להציג ברקוד חדש.');
+    await hardReset();
+    sendJson(res, 200, { ok: true });
+    return;
+  }
+
+  // יומן אבחון לקריאה מהדף — מצב חיבור + 120 השורות האחרונות מהיומן.
+  if (pathname === '/diag') {
+    let tail = '(אין יומן עדיין)';
+    try {
+      const lines = fs.readFileSync(LOG_PATH, 'utf8').trimEnd().split('\n');
+      tail = lines.slice(-120).join('\n');
+    } catch { /* ignore */ }
+    const info = [
+      `node: ${process.version}`,
+      `platform: ${process.platform}`,
+      `port: ${PORT}`,
+      `autoPair: ${AUTO_PAIR}`,
+      `pairPhone: ${activePairPhone || '(לא נקבע)'}`,
+      `qrAvailable: ${Boolean(qrText)}`,
+      `pairCode: ${pairingCode || '(אין)'}`,
+      `credsPresent: ${fs.existsSync(path.join(AUTH_DIR, 'creds.json'))}`,
+      `waVersion: ${WA_VERSION ? WA_VERSION.join('.') : '(ברירת מחדל)'}`,
+      `lastEvent: ${lastEventAt || '(עוד לא)'}`,
+      `lastError: ${lastError || '(אין)'}`,
+      '',
+      tail,
+    ].join('\n');
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(info);
     return;
   }
 
@@ -356,6 +434,14 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, HOST, () => {
   log(`דף החיבור: http://${HOST}:${PORT}/ · נקודת שליחה: POST http://${HOST}:${PORT}/send`);
 });
+
+// שומר סף: אם עוברות 45 שניות בלי ברקוד ובלי חיבור, אומרים את זה ביומן במקום להישאר שקטים.
+setInterval(() => {
+  if (isOpen || qrText || warnedNoQr) return;
+  if (Date.now() - connectStartedAt < 45000) return;
+  warnedNoQr = true;
+  log('⚠️ עברו 45 שניות בלי ברקוד. נסה בדף החיבור: "אפס חיבור והצג ברקוד חדש" (POST /reset).');
+}, 5000).unref?.();
 
 function removePidFile() {
   try {

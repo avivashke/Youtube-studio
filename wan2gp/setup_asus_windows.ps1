@@ -108,8 +108,18 @@ if ($useWhatsApp) {
     Pop-Location
   }
   if ($WhatsAppNumber -ne "") {
+    # No WA_PAIR_PHONE here on purpose: asking for a pairing code makes WhatsApp stop
+    # issuing QR codes, and the sender then shows no QR at all. The QR is the default;
+    # pairing is opt-in from the local page (or WA_AUTO_PAIR=1).
     $envFile = Join-Path $senderDir ".env"
-    Set-Content -Path $envFile -Value "WA_PAIR_PHONE=$($WhatsAppNumber -replace '\D','')" -Encoding ASCII
+    if (Test-Path $envFile) {
+      $kept = @(Get-Content $envFile | Where-Object { $_ -notmatch '^\s*WA_PAIR_PHONE\s*=' })
+      if ($kept.Count -gt 0) {
+        Set-Content -Path $envFile -Value $kept -Encoding ASCII
+      } else {
+        Remove-Item $envFile -Force -ErrorAction SilentlyContinue
+      }
+    }
   }
   powershell -ExecutionPolicy Bypass -File (Join-Path $senderDir "install-autostart.ps1")
 } else {

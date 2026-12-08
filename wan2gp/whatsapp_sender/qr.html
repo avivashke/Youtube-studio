@@ -55,6 +55,13 @@
     <p class="hint" id="pair-msg" style="margin-top:8px"></p>
   </div>
 
+  <details class="box" id="diagbox" style="text-align:right">
+    <summary style="cursor:pointer;font-size:13px">🔧 לא מופיע ברקוד? אבחון וטיפול</summary>
+    <p class="hint" style="margin-top:10px;text-align:right">אם אין ברקוד, לחץ על הכפתור למטה: הוא מוחק את נתוני החיבור הישנים ומתחבר מאפס.</p>
+    <button class="secondary" id="reset-btn" type="button">אפס חיבור והצג ברקוד חדש</button>
+    <pre id="diaglog" style="white-space:pre-wrap;word-break:break-word;direction:ltr;text-align:left;font-size:11px;line-height:1.5;max-height:260px;overflow:auto;margin:10px 0 0;color:#94a3b8">טוען…</pre>
+  </details>
+
   <script>
     var qrImg = document.getElementById('qr');
     var qrWrap = document.getElementById('qr-wrap');
@@ -67,6 +74,9 @@
     var pairMsg = document.getElementById('pair-msg');
     var pairBtn = document.getElementById('pair-btn');
     var pairBox = document.getElementById('pair-box');
+    var diagBox = document.getElementById('diagbox');
+    var diagLog = document.getElementById('diaglog');
+    var resetBtn = document.getElementById('reset-btn');
     var shownQrVersion = -1;
 
     function poll() {
@@ -107,6 +117,30 @@
       fetch('use-qr', { method: 'POST' })
         .catch(function () {})
         .finally(function () { setTimeout(function () { freshBtn.disabled = false; }, 3000); });
+    });
+
+    function loadDiag() {
+      fetch('diag?t=' + Date.now(), { cache: 'no-store' })
+        .then(function (r) { return r.text(); })
+        .then(function (t) { diagLog.textContent = t; })
+        .catch(function () { diagLog.textContent = 'לא הצלחתי לקרוא את האבחון — ודא שהשולח רץ.'; });
+    }
+    diagBox.addEventListener('toggle', function () { if (diagBox.open) loadDiag(); });
+    setInterval(function () { if (diagBox.open) loadDiag(); }, 6000);
+
+    resetBtn.addEventListener('click', function () {
+      resetBtn.disabled = true;
+      resetBtn.textContent = 'מאפס ומתחבר מחדש…';
+      shownQrVersion = -1;
+      fetch('reset', { method: 'POST' })
+        .catch(function () {})
+        .finally(function () {
+          setTimeout(function () {
+            resetBtn.disabled = false;
+            resetBtn.textContent = 'אפס חיבור והצג ברקוד חדש';
+            loadDiag();
+          }, 5000);
+        });
     });
 
     pairBtn.addEventListener('click', function () {

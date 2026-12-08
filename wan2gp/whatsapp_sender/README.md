@@ -59,7 +59,9 @@ bash install-autostart.sh                                 # הפעלה אוטו�
 - `.auth/` — חיבור הוואטסאפ השמור. **אל תעלה אותו לשום מקום ואל תמחק בלי צורך.**
 - `qr.png` — הברקוד הנוכחי (נמחק אחרי חיבור מוצלח).
 - `sender.pid` — ה-PID של הריצה הנוכחית (בשימוש סקריפטי ההתקנה).
-- `.env` (אופציונלי) — `WA_SEND_PORT`, `WA_SEND_TOKEN`, `WA_PAIR_PHONE`.
+- `.env` (אופציונלי) — `WA_SEND_PORT`, `WA_SEND_TOKEN`. אין לשים בו `WA_PAIR_PHONE`:
+  בקשת קוד התאמה גורמת לוואטסאפ להפסיק לשלוח ברקודים, ואז הדף נשאר בלי ברקוד.
+  מי שבכל זאת רוצה קוד התאמה מוסיף גם `WA_AUTO_PAIR=1`, או מבקש אותו מדף החיבור.
 
 אם מוגדר `WA_SEND_TOKEN`, ה-`daily_autopilot.py` חייב לקבל את אותו טוקן —
 שמור אותו ב-`wan2gp/notify_config.json` בשדה `wa_local_token` (הקובץ ב-.gitignore).
@@ -71,6 +73,7 @@ bash install-autostart.sh                                 # הפעלה אוטו�
 | `can't open file ...\system32\wan2gp\daily_autopilot.py` | רצתם מתוך `C:\WINDOWS\system32` | `cd` לתיקיית הריפו ואז הריצו שוב |
 | `The term 'owershell' is not recognized` | נדבק תו מיותר לפני `Powershell` | הקלידו/הדביקו את השורה מחדש, בלי `^` ובלי רווחים מוזרים בהתחלה |
 | הדף לא נפתח ב-`127.0.0.1:4477` | השולח לא רץ | הרץ `install-autostart.ps1` או `node sender.mjs` וראה `sender.log` |
+| אין ברקוד בדף | נתוני חיבור ישנים ב-.auth, או שבוקש קוד התאמה | בדף: **"לא מופיע ברקוד? אבחון וטיפול"** → **"אפס חיבור והצג ברקוד חדש"** (`POST /reset`). היומן מוצג שם, וגם ב-`GET /diag` |
 | אין ברקוד, ומיד ניתוק 405 | חבילת Baileys לא נטלאה | הרץ `node patch-baileys.mjs` ואז הפעל מחדש |
 | "החיבור בוטל מהטלפון" | המכשיר הוסר מהמכשירים המקושרים | סרוק שוב — השולח מוחק את `.auth/` לבד ומציג QR חדש |
 | ההודעה לא מגיעה | `--notify-test` מחזיר `failed` | ודא שהשולח מחובר (`/status` מציג `connected`) ובדוק `sender.log` |
