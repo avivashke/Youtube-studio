@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   מתקין ומפעיל את שולח הוואטסאפ של Wan2GP אוטומטית ברקע ב-Windows (Task Scheduler).
 

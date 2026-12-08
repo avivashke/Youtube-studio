@@ -41,6 +41,14 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+
+# Guard against a paste that merges lines: -RunTime must be HH:mm and the phone must be digits.
+if ($RunTime -notmatch '^\d{1,2}:\d{2}$') {
+  Write-Error "Invalid -RunTime '$RunTime'. Expected HH:mm, e.g. -RunTime 08:00"
+  exit 1
+}
+if ($WhatsAppNumber -ne "") { $WhatsAppNumber = ($WhatsAppNumber -replace '\D', '') }
+
 $RepoUrl = "https://github.com/avivashke/Youtube-studio.git"
 $SenderUrl = "http://127.0.0.1:4477/send"
 
