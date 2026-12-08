@@ -10,6 +10,7 @@ __pycache__/
 .DS_Store
 wan2gp/client_secret.json
 wan2gp/token.json
+wan2gp/notify_config.json
 logs/
 outputs/pending/
 outputs/uploaded/

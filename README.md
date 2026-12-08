@@ -111,6 +111,23 @@ python3 wan2gp/upload_youtube.py --privacy private --schedule-hours 4
 
 ---
 
+## Daily Autopilot Reports (WhatsApp / Telegram)
+
+`wan2gp/daily_autopilot.py` renders, uploads and then reports **how many Shorts went up plus their direct links** (or an immediate error alert). Channels are optional and interchangeable — configure any one of them in `wan2gp/notify_config.json` (gitignored) or via CLI flags / environment variables:
+
+| Channel | Config keys | Notes |
+|---|---|---|
+| Telegram (recommended) | `telegram_token`, `telegram_chat` | Free, no phone number limits, no WhatsApp involvement. |
+| WhatsApp Cloud API (official) | `wa_cloud_phone_id`, `wa_cloud_token`, `wa_cloud_to` | Meta free tier: 1,000 service messages/month. Needs a Business portfolio + a number **not** already on WhatsApp (Meta gives you a free test sender). |
+| CallMeBot (unofficial) | `callmebot_phone`, `callmebot_key` | Free personal API, but the bot is frequently *full* and its number changes; only usable while you hold a valid apikey. |
+
+```bash
+# verify the channel(s) before trusting the schedule
+python3 wan2gp/daily_autopilot.py --notify-test
+```
+
+`upload_youtube.py --result-json out.json` writes the per-video report (`id`, `url`, `publishAt`) that the daily summary is built from. Step-by-step account setup (Hebrew): [SETUP_HE.md](./SETUP_HE.md).
+
 ## Security & Privacy
 
 See [SECURITY.md](./SECURITY.md). Optional BYOK provider keys are used strictly per request and never persisted; YouTube OAuth credentials (`wan2gp/client_secret.json`, `wan2gp/token.json`) are strictly gitignored.

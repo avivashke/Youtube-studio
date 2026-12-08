@@ -1,0 +1,155 @@
+# מדריך הפעלה מלא — Wan2GP Studio Daily Autopilot (עברית)
+
+מסמך זה מרכז את **כל** הפעולות והחשבונות הדרושים כדי שהפייפליין היומי יעבוד מקצה לקצה:
+יצירת סקריפטים → רינדור MP4 → העלאה ל-YouTube → דיווח בוואטסאפ/טלגרם. עלות: **$0**.
+
+---
+
+## 0. למה CallMeBot לא עבד
+
+המספר `+34 644 71 98 38` שקודד בקוד **אינו פעיל יותר**, ולכן וואטסאפ מציג "הזמנה" — אין מאחוריו חשבון וואטסאפ.
+CallMeBot מחליף מספרים כל כמה חודשים, ובאתר שלו כרגע כתוב במפורש:
+
+> "Add the bot phone number **+34\*\*\*\*\*\*\*\*\*** … (The bot is currently full. Please check back in a few days; once slots are available, the phone number will be visible.)"
+
+כלומר השירות האישי-חינמי שלהם **מלא ואינו מספק מספר כרגע**. לכן הפתרון הוא לא "להתעקש" על CallMeBot, אלא לעבור לערוץ יציב. הקוד תוקן כך שהוא תומך בשלושה ערוצים ובחר את מי שמוגדר.
+
+---
+
+## 1. בחר ערוץ התראות (מספיק אחד)
+
+| אפשרות | זמן הקמה | עלות | אמינות | מה צריך |
+|---|---|---|---|---|
+| **A. טלגרם (מומלץ)** | ~3 דקות | חינם | גבוהה | חשבון טלגרם בלבד |
+| **B. WhatsApp Cloud API רשמי** | ~20 דקות | חינם עד 1,000 הודעות שירות/חודש | גבוהה (רשמי של Meta) | חשבון Facebook + Business portfolio + מספר שאינו רשום בוואטסאפ (Meta נותנת מספר בדיקה חינם) |
+| **C. CallMeBot** | דקה | חינם | נמוכה (מלא/מתחלף) | apikey — זמין רק כשיש מקום פנוי |
+
+### A. טלגרם (הדרך הקצרה)
+1. התקן טלגרם, חפש `@BotFather` (עם סימון מאומת), שלח `/newbot`.
+2. תן שם (למשל `Wan2GP Alerts`) ושם משתמש שמסתיים ב-`bot` (למשל `aviv_wan2gp_bot`).
+3. BotFather יחזיר טוקן בפורמט `123456789:AAH...` → זה ה-`telegram_token`.
+4. פתח את הבוט שלך (`t.me/<username>`) ולחץ **Start** (חובה — בוט לא יכול לפתוח שיחה).
+5. קח את ה-`chat_id`: פתח בדפדפן
+   `https://api.telegram.org/bot<TOKEN>/getUpdates`
+   וחפש `"chat":{"id":123456789` → המספר הזה הוא ה-`telegram_chat`.
+6. בדיקה: `python3 wan2gp/daily_autopilot.py --notify-test`
+
+### B. WhatsApp Cloud API (וואטסאפ רשמי לאותו מספר 058-6735953)
+1. כנס ל-<https://developers.facebook.com> → **Create App** → סוג **Business**.
+2. בדשבורד: **Add product → WhatsApp → Set up**. Meta יוצרת **test business phone number** חינם (אין צורך במספר משלך, ואסור מספר שכבר רשום בוואטסאפ).
+3. בלשונית **API Setup**:
+   - `Phone number ID` → זה `wa_cloud_phone_id`.
+   - `Temporary access token` → עובד 24 שעות בלבד (טוב לבדיקה).
+   - ב-**To** הוסף את `+972586735953` כ-Next recipient (עד 5 נמענים מאומתים) ושלח הודעת בדיקה.
+4. לטוקן קבוע: **Business Settings → Users → System users** → צור System User → `Generate token` עם ההרשאה `whatsapp_business_messaging` → זה `wa_cloud_token` (לא פג).
+5. ב-`notify_config.json`: `wa_cloud_phone_id`, `wa_cloud_token`, `wa_cloud_to` = `972586735953`.
+
+### C. CallMeBot (רק אם מתפנה מקום)
+1. היכנס ל-<https://www.callmebot.com/blog/free-api-whatsapp-messages/> ובדוק אם המספר מוצג (אם כתוב "bot is currently full" — אין כרגע).
+2. כשמוצג מספר: הוסף אותו לאנשי הקשר בוואטסאפ של 058-6735953 ושלח לו
+   `I allow callmebot to send me messages`.
+3. תקבל הודעה עם `APIKEY` → `callmebot_phone` = `972586735953`, `callmebot_key` = ה-apikey.
+4. שים לב: ה-API שולח **רק לעצמך** (למספר שאישר), לא לאחרים.
+
+---
+
+## 2. החשבונות שצריך ליצור/לחבר (צ'ק-ליסט)
+
+| # | חשבון | חובה? | מה עושים בו |
+|---|---|---|---|
+| 1 | **GitHub** — `avivashke/Youtube-studio` | קיים | מקור הקוד; ה-Asus מושך ממנו עדכונים |
+| 2 | **חשבון Google + ערוץ YouTube** | חובה | היעד של ההעלאות. אם הערוץ הוא Brand Account — הירשם איתו |
+| 3 | **Google Cloud** (פרויקט) | חובה | הפעלת YouTube Data API v3 + OAuth Client (Desktop) |
+| 4 | **Cloudflare** (Workers AI) | לא חובה | מחולל הסקריפטים; יש fallback מקומי אם ה-Worker לא זמין |
+| 5 | **Meta / Facebook Business** | רק למסלול B | שליחת הוואטסאפ הרשמית |
+| 6 | **Telegram** | רק למסלול A | קבלת הדיווח |
+| 7 | **מחשב Asus** (Windows) | חובה | מריץ את המשימה היומית ב-08:00 |
+
+### 2.1 Google Cloud — הצעדים המדויקים (החלק הקריטי)
+1. <https://console.cloud.google.com> → צור פרויקט חדש (למשל `wan2gp-autopilot`).
+2. **APIs & Services → Library** → חפש **YouTube Data API v3** → **Enable**.
+3. **APIs & Services → OAuth consent screen**:
+   - User type: **External**.
+   - מלא שם אפליקציה, מייל תמיכה, מייל מפתח.
+   - **Scopes** → הוסף `https://www.googleapis.com/auth/youtube.upload`.
+   - **Test users** → הוסף את חשבון הגוגל של הערוץ.
+4. **חשוב מאוד:** אחרי שהכל עובד, שנה Publishing status מ-**Testing** ל-**In production**.
+   אפליקציה חיצונית בסטטוס Testing מקבלת refresh token שפג **אחרי 7 ימים** — ואז הפייפליין נופל עם `invalid_grant` כל שבוע. במצב production (גם לא מאומת) הטוקן לא פג.
+5. **APIs & Services → Credentials → Create credentials → OAuth client ID → Desktop app** → **Download JSON** → שמור בשם
+   `wan2gp\client_secret.json` (הקובץ ב-.gitignore, לא נדחף לריפו).
+6. הרצה ראשונה פותחת דפדפן לאישור — זה יוצר `wan2gp\token.json`. מאותו רגע אין צורך בדפדפן.
+
+> **מכסת API:** ברירת המחדל היא 100 קריאות `videos.insert` ביום ו-10,000 יחידות ליום לשאר הקריאות — כלומר עד 100 Shorts ביום, הרבה מעבר ל-2–5 שאתה מייצר. אין כאן עלות.
+
+---
+
+## 3. התקנה על ה-Asus (Windows)
+
+דרישות: Windows 10/11, Python 3.10+, `ffmpeg` ב-PATH, חיבור אינטרנט. המחשב צריך להיות **דלוק** ב-08:00.
+
+```powershell
+# מתוך תיקיית הריפו (אם עוד לא clone):
+git clone https://github.com/avivashke/Youtube-studio.git "$env:USERPROFILE\wan2gp-studio"
+
+# התקנה + משימה יומית + בדיקת התראות (בחר את מסלול ההתראות שלך):
+powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\wan2gp-studio\wan2gp\setup_asus_windows.ps1" `
+  -TelegramToken "123456:AA..." -TelegramChat "987654321" `
+  -DailyCount 2 -ScheduleHours 6 -Privacy private
+```
+
+הסקריפט: מתקין Git/Python/FFmpeg דרך `winget` אם חסר, מושך את הריפו, מתקין `requirements.txt`,
+כותב `wan2gp\notify_config.json`, יוצר Task בשם `Wan2GP-Daily-Autopilot` ל-08:00 (עם WakeToRun + restart),
+ושולח הודעת בדיקה.
+
+---
+
+## 4. הרצה ראשונה (ידנית, פעם אחת)
+
+```powershell
+cd "$env:USERPROFILE\wan2gp-studio"
+python wan2gp\daily_autopilot.py --count 1 --dry-run      # מרנדר MP4 בלי להעלות
+python wan2gp\daily_autopilot.py --count 1 --privacy private   # פותח דפדפן לאישור YouTube, מעלה, שולח דיווח
+```
+
+אם קיבלת בוואטסאפ/טלגרם הודעה עם שם הסרטון והקישור — המערכת שלמה.
+
+---
+
+## 5. אימות ותקלות נפוצות
+
+| תסמין | סיבה | פתרון |
+|---|---|---|
+| `invalid_grant: Token has been expired or revoked` | consent screen בסטטוס Testing | עבור ל-**In production** ומחק `wan2gp\token.json`, הרץ שוב |
+| `quotaExceeded` | חריגה ממכסה יומית | מכסה מתאפסת בחצות שעון פסיפי; הקטן `--count` |
+| ההודעה לא מגיעה | אין ערוץ מוגדר / טוקן שגוי | `python wan2gp\daily_autopilot.py --notify-test` |
+| הכשל לא מגיע כהודעה | אין ערוץ מוגדר | הגדר טלגרם — הוא גם ערוץ ההתראות על תקלות |
+| המשימה לא רצה | המחשב כבוי/בהירדור, או "Only when user is logged on" | השאר דלוק; ב-Task Scheduler סמן *Run whether user is logged on or not* והזן סיסמה |
+| `publishAt` לא מתפרסם | יוטיוב דורש `private` + `publishAt` | הקוד כבר שולח `private` אוטומטית כשמתוזמן |
+| רינדור נכשל | `ffmpeg`/`edge-tts` חסר או חסום | `python -m pip install -r requirements.txt`; בדוק `logs\autopilot-YYYY-MM-DD.log` |
+
+לוגים: `logs\autopilot-YYYY-MM-DD.log` · תור: `wan2gp\batch_queue.json` · דוח העלאות: `outputs\pending\<date>\upload-result.json`.
+
+---
+
+## 6. איפה מגדירים מה נשלח
+
+`wan2gp/notify_config.json` (לא נכנס ל-git):
+
+```json
+{
+  "telegram_token": "123456:AA...",
+  "telegram_chat": "987654321"
+}
+```
+
+או, למסלול וואטסאפ רשמי:
+
+```json
+{
+  "wa_cloud_phone_id": "1234567890",
+  "wa_cloud_token": "EAAG...",
+  "wa_cloud_to": "972586735953"
+}
+```
+
+אפשר לשים כמה ערוצים יחד — הקוד שולח לכולם, ומספיק שאחד יצליח.

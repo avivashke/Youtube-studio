@@ -6,12 +6,13 @@ Designed to run automatically every day on an always-on PC (e.g. Asus Windows Sc
   2. Renders real 30fps 9:16 MP4 videos with free edge-tts voiceover & rotating motion templates.
   3. Uploads & schedules all videos to YouTube Data API v3 with spaced publishAt times.
   4. Archives uploaded MP4s into outputs/uploaded/YYYY-MM-DD/ so nothing is ever duplicated.
+  5. Sends a daily report (Shorts count + direct YouTube links), or an immediate error alert,
+     via Telegram / CallMeBot WhatsApp / official WhatsApp Cloud API — whichever is configured.
 """
 
 import argparse
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -24,11 +25,15 @@ ROOT = Path(__file__).resolve().parent.parent
 ENGINE_SCRIPT = ROOT / "engine" / "render_motion.py"
 UPLOAD_SCRIPT = ROOT / "wan2gp" / "upload_youtube.py"
 QUEUE_PATH = ROOT / "wan2gp" / "batch_queue.json"
+NOTIFY_CONFIG_PATH = ROOT / "wan2gp" / "notify_config.json"
 OUTPUTS_DIR = ROOT / "outputs"
 LOGS_DIR = ROOT / "logs"
 
 TEMPLATES = ["editorial", "terminal", "kinetic", "blueprint", "studio-red", "magazine"]
 DEFAULT_API_URL = "https://wan2gp-studio.avivashke95.workers.dev/api/episodes/generate"
+
+# Meta Graph API version used by the official WhatsApp Cloud API channel.
+GRAPH_API_VERSION = "v21.0"
 
 
 def log(msg: str, log_file: Path):
@@ -39,20 +44,147 @@ def log(msg: str, log_file: Path):
         f.write(line + "\n")
 
 
-def send_whatsapp(phone: str, api_key: str, text: str, log_file: Path):
-    """Sends a free WhatsApp notification via CallMeBot API if phone & api_key are configured."""
+# ---------------------------------------------------------------------------
+# Notifications — three interchangeable channels, all optional and free.
+# ---------------------------------------------------------------------------
+
+def load_notify_config() -> dict:
+    """Reads wan2gp/notify_config.json (gitignored) if it exists."""
+    if NOTIFY_CONFIG_PATH.exists():
+        try:
+            return json.loads(NOTIFY_CONFIG_PATH.read_text(encoding="utf-8"))
+        except Exception:
+            return {}
+    return {}
+
+
+def _first(*values) -> str:
+    for v in values:
+        if v and str(v).strip():
+            return str(v).strip()
+    return ""
+
+
+def resolve_notify_settings(args) -> dict:
+    """CLI flag > environment variable > notify_config.json."""
+    cfg = load_notify_config()
+    return {
+        "callmebot_phone": _first(args.whatsapp_phone, cfg.get("callmebot_phone")),
+        "callmebot_key": _first(args.whatsapp_key, cfg.get("callmebot_key")),
+        "wa_cloud_phone_id": _first(args.wa_cloud_phone_id, cfg.get("wa_cloud_phone_id")),
+        "wa_cloud_token": _first(args.wa_cloud_token, cfg.get("wa_cloud_token")),
+        "wa_cloud_to": _first(args.wa_cloud_to, cfg.get("wa_cloud_to")),
+        "telegram_token": _first(args.telegram_token, cfg.get("telegram_token")),
+        "telegram_chat": _first(args.telegram_chat, cfg.get("telegram_chat")),
+    }
+
+
+def _http_get_json(url: str) -> str:
+    req = urllib.request.Request(url, headers={"User-Agent": "Wan2GP-Studio-Autopilot/2.0"})
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        return resp.read().decode("utf-8", errors="replace")
+
+
+def send_callmebot(phone: str, api_key: str, text: str, log_file: Path) -> bool:
+    """CallMeBot personal WhatsApp API (free). The phone must have activated an apikey
+    by messaging the *currently active* CallMeBot bot number."""
     phone = (phone or "").strip().lstrip("+")
     api_key = (api_key or "").strip()
     if not phone or not api_key:
-        return
+        return False
     try:
         qs = urllib.parse.urlencode({"phone": phone, "text": text, "apikey": api_key})
-        url = f"https://api.callmebot.com/whatsapp.php?{qs}"
-        req = urllib.request.Request(url, headers={"User-Agent": "Wan2GP-Studio-Autopilot/1.0"})
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            log(f"WhatsApp notification sent to +{phone} (HTTP {resp.status}).", log_file)
+        body = _http_get_json(f"https://api.callmebot.com/whatsapp.php?{qs}")
+        ok = "APIKey is invalid" not in body and "not valid" not in body.lower()
+        log(f"CallMeBot -> +{phone}: {'sent' if ok else 'rejected'} ({body[:120]!r})", log_file)
+        return ok
     except Exception as exc:
-        log(f"WhatsApp notification skipped/failed: {exc}", log_file)
+        log(f"CallMeBot failed: {exc}", log_file)
+        return False
+
+
+def send_whatsapp_cloud(phone_id: str, token: str, to: str, text: str, log_file: Path) -> bool:
+    """Official Meta WhatsApp Cloud API (1000 free service messages/month)."""
+    if not phone_id or not token or not to:
+        return False
+    payload = {
+        "messaging_product": "whatsapp",
+        "to": to.lstrip("+"),
+        "type": "text",
+        "text": {"preview_url": False, "body": text[:4000]},
+    }
+    try:
+        req = urllib.request.Request(
+            f"https://graph.facebook.com/{GRAPH_API_VERSION}/{phone_id}/messages",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            log(f"WhatsApp Cloud API -> {to}: HTTP {resp.status}", log_file)
+            return resp.status < 300
+    except Exception as exc:
+        log(f"WhatsApp Cloud API failed: {exc}", log_file)
+        return False
+
+
+def send_telegram(token: str, chat_id: str, text: str, log_file: Path) -> bool:
+    if not token or not chat_id:
+        return False
+    try:
+        data = urllib.parse.urlencode(
+            {"chat_id": chat_id, "text": text[:4000], "disable_web_page_preview": "true"}
+        ).encode("utf-8")
+        req = urllib.request.Request(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            data=data,
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            body = resp.read().decode("utf-8", errors="replace")
+            log(f"Telegram -> {chat_id}: HTTP {resp.status}", log_file)
+            return resp.status < 300 and '"ok":true' in body.replace(" ", "")
+    except Exception as exc:
+        log(f"Telegram failed: {exc}", log_file)
+        return False
+
+
+def notify(settings: dict, text: str, log_file: Path) -> bool:
+    """Tries every configured channel; succeeds if at least one delivered."""
+    delivered = False
+    if send_telegram(settings.get("telegram_token"), settings.get("telegram_chat"), text, log_file):
+        delivered = True
+    if send_whatsapp_cloud(
+        settings.get("wa_cloud_phone_id"),
+        settings.get("wa_cloud_token"),
+        settings.get("wa_cloud_to"),
+        text,
+        log_file,
+    ):
+        delivered = True
+    if send_callmebot(settings.get("callmebot_phone"), settings.get("callmebot_key"), text, log_file):
+        delivered = True
+    if not delivered:
+        log("No notification channel configured (or all failed) — see README for setup.", log_file)
+    return delivered
+
+
+def build_summary(args, uploaded: list[dict], log_file: Path) -> str:
+    today = datetime.now().strftime("%d/%m/%Y")
+    if not uploaded:
+        return f"⚠️ Wan2GP Daily {today} — לא עלה אף Short (dry-run או תור ריק)."
+    lines = [f"✅ Wan2GP Daily · {today}", f"עלו {len(uploaded)} Shorts לערוץ {args.channel}:"]
+    for i, item in enumerate(uploaded, start=1):
+        title = (item.get("title") or item.get("file") or f"Short {i}").strip()
+        lines.append(f"{i}. {title}")
+        url = item.get("url") or ""
+        if url:
+            lines.append(f"   {url}")
+        if item.get("publishAt"):
+            lines.append(f"   פרסום מתוזמן: {item['publishAt']}")
+    log(f"Summary prepared with {len(uploaded)} uploaded video(s).", log_file)
+    return "\n".join(lines)
 
 
 def fetch_episodes(args, log_file: Path) -> list[dict]:
@@ -148,28 +280,12 @@ def render_episode_mp4(ep: dict, idx: int, args, out_dir: Path, log_file: Path) 
     return out_mp4
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Wan2GP Studio Full Daily Autopilot")
-    parser.add_argument("--channel", default="Future Stack AI", help="YouTube channel display name")
-    parser.add_argument("--niche", default="חדשות AI, אוטומציה וטכנולוגיה עתידית", help="Channel niche")
-    parser.add_argument("--character", default="סוכן AI חכם", help="Main subject/character")
-    parser.add_argument("--theme", default="איך אוטומציה חכמה חוסכת שעות כל יום", help="Episode angle/theme")
-    parser.add_argument("--count", type=int, default=2, help="Shorts per day (recommend 2 for Week 1, then 5)")
-    parser.add_argument("--voice", default="he-IL-AvriNeural", help="edge-tts voice or 'none'")
-    parser.add_argument("--llm-provider", default="workers-ai", choices=["workers-ai", "anthropic", "openai", "gemini"])
-    parser.add_argument("--api-key", default="", help="Optional BYOK LLM key (or set LLM_API_KEY env var)")
-    parser.add_argument("--api-url", default=DEFAULT_API_URL)
-    parser.add_argument("--privacy", default="private", choices=["private", "unlisted", "public"])
-    parser.add_argument("--schedule-hours", type=float, default=6.0, help="Hours between scheduled YouTube uploads")
-    parser.add_argument("--dry-run", action="store_true", help="Render real MP4s, but skip actual YouTube API upload")
-    args = parser.parse_args()
-
+def run_cycle(args, settings: dict, log_file: Path) -> list[dict]:
     today_str = datetime.now().strftime("%Y-%m-%d")
-    LOGS_DIR.mkdir(parents=True, exist_ok=True)
     today_out_dir = OUTPUTS_DIR / "pending" / today_str
     archive_dir = OUTPUTS_DIR / "uploaded" / today_str
+    result_path = OUTPUTS_DIR / "pending" / today_str / "upload-result.json"
     today_out_dir.mkdir(parents=True, exist_ok=True)
-    log_file = LOGS_DIR / f"autopilot-{today_str}.log"
 
     log("============================================================", log_file)
     log(f"Starting Wan2GP Daily Autopilot | Channel: {args.channel} | Count: {args.count}", log_file)
@@ -212,6 +328,7 @@ def main():
         "--outputs-dir", str(today_out_dir),
         "--privacy", args.privacy,
         "--schedule-hours", str(args.schedule_hours),
+        "--result-json", str(result_path),
     ]
     if args.dry_run:
         upload_cmd.append("--dry-run")
@@ -221,16 +338,76 @@ def main():
     log(up_res.stdout.strip(), log_file)
     if up_res.returncode != 0:
         log(f"Upload ERROR: {up_res.stderr.strip()}", log_file)
-        sys.exit(up_res.returncode)
+        raise RuntimeError(f"YouTube uploader failed: {up_res.stderr.strip()[-300:]}")
+
+    uploaded: list[dict] = []
+    if result_path.exists():
+        try:
+            uploaded = json.loads(result_path.read_text(encoding="utf-8")).get("videos", [])
+        except Exception:
+            uploaded = []
 
     # 4. Archive uploaded videos if real upload succeeded
     if not args.dry_run:
         archive_dir.mkdir(parents=True, exist_ok=True)
         for mp4 in rendered_files:
-            shutil.move(str(mp4), str(archive_dir / mp4.name))
+            if mp4.exists():
+                shutil.move(str(mp4), str(archive_dir / mp4.name))
         log(f"Archived {len(rendered_files)} uploaded MP4s to {archive_dir}", log_file)
 
     log("Daily Autopilot completed successfully!", log_file)
+    return uploaded
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Wan2GP Studio Full Daily Autopilot")
+    parser.add_argument("--channel", default="Future Stack AI", help="YouTube channel display name")
+    parser.add_argument("--niche", default="חדשות AI, אוטומציה וטכנולוגיה עתידית", help="Channel niche")
+    parser.add_argument("--character", default="סוכן AI חכם", help="Main subject/character")
+    parser.add_argument("--theme", default="איך אוטומציה חכמה חוסכת שעות כל יום", help="Episode angle/theme")
+    parser.add_argument("--count", type=int, default=2, help="Shorts per day (recommend 2 for Week 1, then 5)")
+    parser.add_argument("--voice", default="he-IL-AvriNeural", help="edge-tts voice or 'none'")
+    parser.add_argument("--llm-provider", default="workers-ai", choices=["workers-ai", "anthropic", "openai", "gemini"])
+    parser.add_argument("--api-key", default="", help="Optional BYOK LLM key (or set LLM_API_KEY env var)")
+    parser.add_argument("--api-url", default=DEFAULT_API_URL)
+    parser.add_argument("--privacy", default="private", choices=["private", "unlisted", "public"])
+    parser.add_argument("--schedule-hours", type=float, default=6.0, help="Hours between scheduled YouTube uploads")
+    parser.add_argument("--dry-run", action="store_true", help="Render real MP4s, but skip actual YouTube API upload")
+
+    # Notification channels (all optional; any combination works)
+    parser.add_argument("--whatsapp-phone", default=os.environ.get("WHATSAPP_PHONE", ""), help="CallMeBot: your WhatsApp number, e.g. 972586735953")
+    parser.add_argument("--whatsapp-key", default=os.environ.get("WHATSAPP_KEY", ""), help="CallMeBot apikey")
+    parser.add_argument("--wa-cloud-phone-id", default=os.environ.get("WHATSAPP_CLOUD_PHONE_ID", ""), help="Meta WhatsApp Cloud API phone number ID")
+    parser.add_argument("--wa-cloud-token", default=os.environ.get("WHATSAPP_CLOUD_TOKEN", ""), help="Meta WhatsApp Cloud API access token")
+    parser.add_argument("--wa-cloud-to", default=os.environ.get("WHATSAPP_CLOUD_TO", ""), help="Recipient number for WhatsApp Cloud API")
+    parser.add_argument("--telegram-token", default=os.environ.get("TELEGRAM_BOT_TOKEN", ""), help="Telegram bot token from @BotFather")
+    parser.add_argument("--telegram-chat", default=os.environ.get("TELEGRAM_CHAT_ID", ""), help="Telegram chat id to receive reports")
+    parser.add_argument("--notify-test", action="store_true", help="Send a test notification and exit")
+    args = parser.parse_args()
+
+    today_str = datetime.now().strftime("%Y-%m-%d")
+    LOGS_DIR.mkdir(parents=True, exist_ok=True)
+    log_file = LOGS_DIR / f"autopilot-{today_str}.log"
+    settings = resolve_notify_settings(args)
+    configured = [k for k, v in settings.items() if v]
+
+    if args.notify_test:
+        log(f"Notification test | configured fields: {configured or 'none'}", log_file)
+        ok = notify(settings, f"🔔 בדיקה מ-Wan2GP Studio ({today_str}) — החיבור עובד.", log_file)
+        log(f"Test result: {'delivered' if ok else 'failed'}", log_file)
+        sys.exit(0 if ok else 2)
+
+    try:
+        uploaded = run_cycle(args, settings, log_file)
+        notify(settings, build_summary(args, uploaded, log_file), log_file)
+    except Exception as exc:
+        log(f"FATAL: {exc}", log_file)
+        notify(
+            settings,
+            f"❌ תקלה ב-Wan2GP Daily ({today_str}):\n{str(exc)[:600]}\n\nלוג מלא: {log_file}",
+            log_file,
+        )
+        sys.exit(1)
 
 
 if __name__ == "__main__":

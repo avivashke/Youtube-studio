@@ -103,6 +103,7 @@ def main():
     parser.add_argument("--schedule-hours", type=float, default=0, help="If > 0, space scheduled publishAt every N hours")
     parser.add_argument("--made-for-kids", action="store_true", help="Mark videos as Made for Kids")
     parser.add_argument("--dry-run", action="store_true", help="Preview upload plan without calling YouTube API")
+    parser.add_argument("--result-json", default="", help="Write a JSON report (ids + URLs) for the autopilot notification")
     args = parser.parse_args()
 
     queue_path = Path(args.queue)
@@ -128,6 +129,7 @@ def main():
 
     youtube = None if args.dry_run else get_youtube_service(Path(args.client_secret), Path(args.token))
     now_utc = datetime.now(timezone.utc)
+    results = []
 
     for idx, vid in enumerate(videos):
         ep = episodes[idx] if idx < len(episodes) else {}
@@ -149,9 +151,49 @@ def main():
 
         if args.dry_run:
             print("  [dry-run] Skipped API call.")
+            results.append(
+                {
+                    "file": vid.name,
+                    "id": None,
+                    "url": None,
+                    "title": title,
+                    "privacy": args.privacy,
+                    "publishAt": publish_at,
+                    "dryRun": True,
+                }
+            )
             continue
 
-        upload_video(youtube, vid, title, desc, tags, args.privacy, publish_at, args.made_for_kids)
+        vid_id = upload_video(youtube, vid, title, desc, tags, args.privacy, publish_at, args.made_for_kids)
+        results.append(
+            {
+                "file": vid.name,
+                "id": vid_id,
+                "url": f"https://youtube.com/shorts/{vid_id}" if vid_id else None,
+                "title": title,
+                "privacy": "private" if publish_at else args.privacy,
+                "publishAt": publish_at,
+                "dryRun": False,
+            }
+        )
+
+    if args.result_json:
+        result_path = Path(args.result_json)
+        result_path.parent.mkdir(parents=True, exist_ok=True)
+        result_path.write_text(
+            json.dumps(
+                {
+                    "uploadedAt": datetime.now(timezone.utc).isoformat(),
+                    "privacy": args.privacy,
+                    "scheduleHours": args.schedule_hours,
+                    "videos": results,
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        print(f"Result report written to {result_path}")
 
     print("\nAll done!")
 

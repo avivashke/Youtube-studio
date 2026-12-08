@@ -293,7 +293,7 @@ export default {
       return jsonResponse({
         installScript: INSTALL_SCRIPT,
         batchRunner: BATCH_RUNNER,
-        uploadYoutube: `# Full YouTube Data API v3 uploader is in wan2gp/upload_youtube.py\n# Clone repo: git clone https://github.com/avivashke/wan2gp-studio.git\n# Install:    pip install -r requirements.txt\n# Dry-run:    python3 wan2gp/upload_youtube.py --dry-run\n# Upload:     python3 wan2gp/upload_youtube.py --privacy private --schedule-hours 4\n`,
+        uploadYoutube: `# Full YouTube Data API v3 uploader is in wan2gp/upload_youtube.py\n# Clone repo: git clone https://github.com/avivashke/Youtube-studio.git\n# Install:    pip install -r requirements.txt\n# Dry-run:    python3 wan2gp/upload_youtube.py --dry-run\n# Upload:     python3 wan2gp/upload_youtube.py --privacy private --schedule-hours 4\n`,
       });
     }
 
