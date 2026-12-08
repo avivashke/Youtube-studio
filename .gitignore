@@ -11,6 +11,13 @@ __pycache__/
 wan2gp/client_secret.json
 wan2gp/token.json
 wan2gp/notify_config.json
+wan2gp/whatsapp_sender/.auth/
+wan2gp/whatsapp_sender/.env
+wan2gp/whatsapp_sender/qr.png
+wan2gp/whatsapp_sender/*.log
+wan2gp/whatsapp_sender/*.pid
+wan2gp/whatsapp_sender/*.out
+wan2gp/whatsapp_sender/*.err
 logs/
 outputs/pending/
 outputs/uploaded/

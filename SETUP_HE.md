@@ -12,7 +12,8 @@ CallMeBot מחליף מספרים כל כמה חודשים, ובאתר שלו כ
 
 > "Add the bot phone number **+34\*\*\*\*\*\*\*\*\*** … (The bot is currently full. Please check back in a few days; once slots are available, the phone number will be visible.)"
 
-כלומר השירות האישי-חינמי שלהם **מלא ואינו מספק מספר כרגע**. לכן הפתרון הוא לא "להתעקש" על CallMeBot, אלא לעבור לערוץ יציב. הקוד תוקן כך שהוא תומך בשלושה ערוצים ובחר את מי שמוגדר.
+כלומר השירות האישי-חינמי שלהם **מלא ואינו מספק מספר כרגע**. לכן הפתרון הוא לא "להתעקש" על CallMeBot, ולא צריך גם חשבון Meta Business: אימצנו את הפתרון שעובד כבר ב-`gefen-ai-app` —
+**שולח מקומי שמחבר את הוואטסאפ האישי שלך כ"מכשיר מקושר" ושולח מהמספר שלך לעצמך** (`wan2gp/whatsapp_sender`, מבוסס Baileys). חינם לגמרי, בלי ספק, בלי טוקנים.
 
 ---
 
@@ -20,11 +21,34 @@ CallMeBot מחליף מספרים כל כמה חודשים, ובאתר שלו כ
 
 | אפשרות | זמן הקמה | עלות | אמינות | מה צריך |
 |---|---|---|---|---|
-| **A. טלגרם (מומלץ)** | ~3 דקות | חינם | גבוהה | חשבון טלגרם בלבד |
-| **B. WhatsApp Cloud API רשמי** | ~20 דקות | חינם עד 1,000 הודעות שירות/חודש | גבוהה (רשמי של Meta) | חשבון Facebook + Business portfolio + מספר שאינו רשום בוואטסאפ (Meta נותנת מספר בדיקה חינם) |
-| **C. CallMeBot** | דקה | חינם | נמוכה (מלא/מתחלף) | apikey — זמין רק כשיש מקום פנוי |
+| **A. שולח מקומי — המספר שלך לעצמך (מומלץ)** | ~2 דקות | **חינם, $0** | גבוהה | כלום חוץ מוואטסאפ — בלי חשבונות, בלי טוקנים |
+| **B. טלגרם** | ~3 דקות | חינם | גבוהה | חשבון טלגרם (ערוץ גיבוי טוב) |
+| **C. WhatsApp Cloud API רשמי** | ~20 דקות | חינם עד 1,000 הודעות שירות/חודש | גבוהה (רשמי של Meta) | חשבון Facebook + Business portfolio + מספר שאינו רשום בוואטסאפ |
+| **D. CallMeBot** | דקה | חינם | נמוכה (מלא/מתחלף) | apikey — זמין רק כשיש מקום פנוי |
 
-### A. טלגרם (הדרך הקצרה)
+### A. שולח מקומי — וואטסאפ מהמספר שלך אל עצמך (המומלץ, חינם)
+
+זה בדיוק הפתרון של `gefen-ai-app/sender`: הבוט מתחבר לוואטסאפ שלך כמו עוד מכשיר מקושר
+(סריקת QR פעם אחת), וכל הודעה יוצאת **מהמספר שלך** ונכנסת לצ'אט **"הודעה לעצמך"**.
+אין מספר נוסף, אין Green API, אין Meta, אין עלות.
+
+1. התקן **Node.js LTS** מ-<https://nodejs.org> (אם עוד אין — `setup_asus_windows.ps1` מתקין לבד).
+2. הרץ מתיקיית הריפו:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File wan2gp\whatsapp_sender\install-autostart.ps1
+   ```
+   (מתקין תלויות + משימה `Wan2GP-WhatsApp-Sender` שתריץ את השולח בכל התחברות ותקים אותו מחדש אם נפל)
+3. פתח <http://127.0.0.1:4477/> בדפדפן.
+   **סריקה:** וואטסאפ → **הגדרות** → **מכשירים מקושרים** → **קישור מכשיר** → סרוק.
+   **בלי סריקה:** הזן `0586735953` בדף ולחץ "חבר לפי מספר", ואז וואטסאפ → **הגדרות** → **מכשירים מקושרים** → **קישור עם מספר טלפון** → הזן את הקוד שמופיע בדף.
+4. בדוק: `python wan2gp\daily_autopilot.py --notify-test` — ההודעה אמורה להופיע אצלך בצ'אט "הודעה לעצמך".
+
+את הערוץ הזה מגדירים ב-`notify_config.json` עם `"wa_local_url": "http://127.0.0.1:4477/send"`
+(ה-`setup_asus_windows.ps1` כותב את זה אוטומטית). פרטים מלאים: [wan2gp/whatsapp_sender/README.md](./wan2gp/whatsapp_sender/README.md).
+
+> זו אוטומציה לא רשמית של וואטסאפ. הודעה אחת ביום למספר של עצמך היא בטוחה לחלוטין; אין להשתמש בזה לדיוור המוני.
+
+### B. טלגרם (ערוץ גיבוי מומלץ)
 1. התקן טלגרם, חפש `@BotFather` (עם סימון מאומת), שלח `/newbot`.
 2. תן שם (למשל `Wan2GP Alerts`) ושם משתמש שמסתיים ב-`bot` (למשל `aviv_wan2gp_bot`).
 3. BotFather יחזיר טוקן בפורמט `123456789:AAH...` → זה ה-`telegram_token`.
@@ -34,7 +58,7 @@ CallMeBot מחליף מספרים כל כמה חודשים, ובאתר שלו כ
    וחפש `"chat":{"id":123456789` → המספר הזה הוא ה-`telegram_chat`.
 6. בדיקה: `python3 wan2gp/daily_autopilot.py --notify-test`
 
-### B. WhatsApp Cloud API (וואטסאפ רשמי לאותו מספר 058-6735953)
+### C. WhatsApp Cloud API (וואטסאפ רשמי — לאותו מספר 058-6735953)
 1. כנס ל-<https://developers.facebook.com> → **Create App** → סוג **Business**.
 2. בדשבורד: **Add product → WhatsApp → Set up**. Meta יוצרת **test business phone number** חינם (אין צורך במספר משלך, ואסור מספר שכבר רשום בוואטסאפ).
 3. בלשונית **API Setup**:
@@ -44,7 +68,7 @@ CallMeBot מחליף מספרים כל כמה חודשים, ובאתר שלו כ
 4. לטוקן קבוע: **Business Settings → Users → System users** → צור System User → `Generate token` עם ההרשאה `whatsapp_business_messaging` → זה `wa_cloud_token` (לא פג).
 5. ב-`notify_config.json`: `wa_cloud_phone_id`, `wa_cloud_token`, `wa_cloud_to` = `972586735953`.
 
-### C. CallMeBot (רק אם מתפנה מקום)
+### D. CallMeBot (רק אם מתפנה מקום)
 1. היכנס ל-<https://www.callmebot.com/blog/free-api-whatsapp-messages/> ובדוק אם המספר מוצג (אם כתוב "bot is currently full" — אין כרגע).
 2. כשמוצג מספר: הוסף אותו לאנשי הקשר בוואטסאפ של 058-6735953 ושלח לו
    `I allow callmebot to send me messages`.
@@ -61,9 +85,13 @@ CallMeBot מחליף מספרים כל כמה חודשים, ובאתר שלו כ
 | 2 | **חשבון Google + ערוץ YouTube** | חובה | היעד של ההעלאות. אם הערוץ הוא Brand Account — הירשם איתו |
 | 3 | **Google Cloud** (פרויקט) | חובה | הפעלת YouTube Data API v3 + OAuth Client (Desktop) |
 | 4 | **Cloudflare** (Workers AI) | לא חובה | מחולל הסקריפטים; יש fallback מקומי אם ה-Worker לא זמין |
-| 5 | **Meta / Facebook Business** | רק למסלול B | שליחת הוואטסאפ הרשמית |
-| 6 | **Telegram** | רק למסלול A | קבלת הדיווח |
-| 7 | **מחשב Asus** (Windows) | חובה | מריץ את המשימה היומית ב-08:00 |
+| 5 | **Node.js** על ה-Asus | חובה למסלול A | מריץ את שולח הוואטסאפ המקומי (חינם) |
+| 6 | **Meta / Facebook Business** | לא נדרש | רק אם בוחרים במסלול C (Cloud API) |
+| 7 | **Telegram** | לא נדרש | רק אם רוצים ערוץ גיבוי (מסלול B) |
+| 8 | **מחשב Asus** (Windows) | חובה | מריץ את המשימה היומית ב-08:00 |
+
+> **אין שום שלב בתשלום.** Google Cloud / YouTube Data API, Cloudflare Workers, edge-tts, Node.js
+> והשולח בוואטסאפ — כולם בחינם במכסות שמכסות בהרחבה את השימוש הזה (2–5 סרטונים ביום, הודעה אחת ביום).
 
 ### 2.1 Google Cloud — הצעדים המדויקים (החלק הקריטי)
 1. <https://console.cloud.google.com> → צור פרויקט חדש (למשל `wan2gp-autopilot`).
@@ -142,7 +170,15 @@ python wan2gp\daily_autopilot.py --count 1 --privacy private   # פותח דפד
 }
 ```
 
-או, למסלול וואטסאפ רשמי:
+או, למסלול וואטסאפ מהמספר שלך (ברירת המחדל שהמתקין כותב):
+
+```json
+{
+  "wa_local_url": "http://127.0.0.1:4477/send"
+}
+```
+
+או, למסלול וואטסאפ רשמי (Cloud API):
 
 ```json
 {

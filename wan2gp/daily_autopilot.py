@@ -7,7 +7,8 @@ Designed to run automatically every day on an always-on PC (e.g. Asus Windows Sc
   3. Uploads & schedules all videos to YouTube Data API v3 with spaced publishAt times.
   4. Archives uploaded MP4s into outputs/uploaded/YYYY-MM-DD/ so nothing is ever duplicated.
   5. Sends a daily report (Shorts count + direct YouTube links), or an immediate error alert,
-     via Telegram / CallMeBot WhatsApp / official WhatsApp Cloud API — whichever is configured.
+     via your own WhatsApp number (local Baileys sender in wan2gp/whatsapp_sender), Telegram,
+     CallMeBot or the official WhatsApp Cloud API — whichever is configured. All free.
 """
 
 import argparse
@@ -34,6 +35,9 @@ DEFAULT_API_URL = "https://wan2gp-studio.avivashke95.workers.dev/api/episodes/ge
 
 # Meta Graph API version used by the official WhatsApp Cloud API channel.
 GRAPH_API_VERSION = "v21.0"
+
+# Local sender (wan2gp/whatsapp_sender) — free, sends from your own WhatsApp number to yourself.
+WA_LOCAL_DEFAULT_URL = "http://127.0.0.1:4477/send"
 
 
 def log(msg: str, log_file: Path):
@@ -69,6 +73,8 @@ def resolve_notify_settings(args) -> dict:
     """CLI flag > environment variable > notify_config.json."""
     cfg = load_notify_config()
     return {
+        "wa_local_url": _first(args.wa_local_url, cfg.get("wa_local_url"), WA_LOCAL_DEFAULT_URL),
+        "wa_local_token": _first(args.wa_local_token, cfg.get("wa_local_token")),
         "callmebot_phone": _first(args.whatsapp_phone, cfg.get("callmebot_phone")),
         "callmebot_key": _first(args.whatsapp_key, cfg.get("callmebot_key")),
         "wa_cloud_phone_id": _first(args.wa_cloud_phone_id, cfg.get("wa_cloud_phone_id")),
@@ -83,6 +89,36 @@ def _http_get_json(url: str) -> str:
     req = urllib.request.Request(url, headers={"User-Agent": "Wan2GP-Studio-Autopilot/2.0"})
     with urllib.request.urlopen(req, timeout=20) as resp:
         return resp.read().decode("utf-8", errors="replace")
+
+
+def send_whatsapp_local(url: str, token: str, text: str, log_file: Path) -> bool:
+    """Sends through the local Baileys sender (wan2gp/whatsapp_sender), which delivers the
+    message from your own WhatsApp number into your own "Message yourself" chat.
+    Free, no Meta account, no API key — it only needs WhatsApp linked once by QR."""
+    url = (url or "").strip()
+    if not url:
+        return False
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["x-token"] = token
+    try:
+        req = urllib.request.Request(
+            url,
+            data=json.dumps({"text": text[:4000]}).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
+        # The sender retries once internally, so allow a generous timeout.
+        with urllib.request.urlopen(req, timeout=45) as resp:
+            log(f"WhatsApp (own number) -> self: HTTP {resp.status}", log_file)
+            return resp.status < 300
+    except Exception as exc:
+        log(
+            "WhatsApp (own number) failed: %s — is the sender running? "
+            "Start it with wan2gp\\whatsapp_sender\\install-autostart.ps1" % exc,
+            log_file,
+        )
+        return False
 
 
 def send_callmebot(phone: str, api_key: str, text: str, log_file: Path) -> bool:
@@ -153,6 +189,8 @@ def send_telegram(token: str, chat_id: str, text: str, log_file: Path) -> bool:
 def notify(settings: dict, text: str, log_file: Path) -> bool:
     """Tries every configured channel; succeeds if at least one delivered."""
     delivered = False
+    if send_whatsapp_local(settings.get("wa_local_url"), settings.get("wa_local_token"), text, log_file):
+        delivered = True
     if send_telegram(settings.get("telegram_token"), settings.get("telegram_chat"), text, log_file):
         delivered = True
     if send_whatsapp_cloud(
@@ -166,7 +204,11 @@ def notify(settings: dict, text: str, log_file: Path) -> bool:
     if send_callmebot(settings.get("callmebot_phone"), settings.get("callmebot_key"), text, log_file):
         delivered = True
     if not delivered:
-        log("No notification channel configured (or all failed) — see README for setup.", log_file)
+        log(
+            "No notification was delivered: no channel configured, or every configured channel failed "
+            "(WhatsApp sender not paired/running?). See SETUP_ACCOUNTS_EN.md.",
+            log_file,
+        )
     return delivered
 
 
@@ -375,6 +417,8 @@ def main():
     parser.add_argument("--dry-run", action="store_true", help="Render real MP4s, but skip actual YouTube API upload")
 
     # Notification channels (all optional; any combination works)
+    parser.add_argument("--wa-local-url", default=os.environ.get("WHATSAPP_LOCAL_URL", ""), help="Local WhatsApp sender endpoint (default http://127.0.0.1:4477/send)")
+    parser.add_argument("--wa-local-token", default=os.environ.get("WHATSAPP_LOCAL_TOKEN", ""), help="Optional shared token for the local sender (WA_SEND_TOKEN)")
     parser.add_argument("--whatsapp-phone", default=os.environ.get("WHATSAPP_PHONE", ""), help="CallMeBot: your WhatsApp number, e.g. 972586735953")
     parser.add_argument("--whatsapp-key", default=os.environ.get("WHATSAPP_KEY", ""), help="CallMeBot apikey")
     parser.add_argument("--wa-cloud-phone-id", default=os.environ.get("WHATSAPP_CLOUD_PHONE_ID", ""), help="Meta WhatsApp Cloud API phone number ID")

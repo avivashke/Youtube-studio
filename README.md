@@ -56,7 +56,8 @@ wan2gp-studio/
 │   ├── run_batch.py           # Nightly Gradio client batch runner
 │   ├── upload_youtube.py      # YouTube Data API v3 auto-uploader & spaced scheduler
 │   ├── batch_queue.json       # Structured episode batch queue
-│   └── episodes_prompts.txt   # Human-readable prompt sheet
+│   ├── episodes_prompts.txt   # Human-readable prompt sheet
+│   └── whatsapp_sender/       # Free WhatsApp report sender (Baileys, your own number)
 ├── server.js                  # Zero-dependency local Node.js server & render job coordinator
 ├── wrangler.toml              # Cloudflare Workers Assets + Workers AI binding config
 ├── requirements.txt           # Python dependencies (Pillow, NumPy, python-bidi, edge-tts, Google API)
@@ -117,7 +118,8 @@ python3 wan2gp/upload_youtube.py --privacy private --schedule-hours 4
 
 | Channel | Config keys | Notes |
 |---|---|---|
-| Telegram (recommended) | `telegram_token`, `telegram_chat` | Free, no phone number limits, no WhatsApp involvement. |
+| WhatsApp from **your own number** (recommended, $0) | `wa_local_url` (default `http://127.0.0.1:4477/send`) | Local Baileys sender (`wan2gp/whatsapp_sender`) links your WhatsApp once by QR and delivers the report into your own "Message yourself" chat. No Meta account, no API key, no paid provider. |
+| Telegram | `telegram_token`, `telegram_chat` | Free, no phone number limits, no WhatsApp involvement. |
 | WhatsApp Cloud API (official) | `wa_cloud_phone_id`, `wa_cloud_token`, `wa_cloud_to` | Meta free tier: 1,000 service messages/month. Needs a Business portfolio + a number **not** already on WhatsApp (Meta gives you a free test sender). |
 | CallMeBot (unofficial) | `callmebot_phone`, `callmebot_key` | Free personal API, but the bot is frequently *full* and its number changes; only usable while you hold a valid apikey. |
 
@@ -126,7 +128,14 @@ python3 wan2gp/upload_youtube.py --privacy private --schedule-hours 4
 python3 wan2gp/daily_autopilot.py --notify-test
 ```
 
-`upload_youtube.py --result-json out.json` writes the per-video report (`id`, `url`, `publishAt`) that the daily summary is built from. Step-by-step account setup (Hebrew): [SETUP_HE.md](./SETUP_HE.md).
+The free WhatsApp sender lives in `wan2gp/whatsapp_sender` (see its [README](./wan2gp/whatsapp_sender/README.md)):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File wan2gp\whatsapp_sender\install-autostart.ps1
+# then open http://127.0.0.1:4477/ and scan the QR once
+```
+
+`upload_youtube.py --result-json out.json` writes the per-video report (`id`, `url`, `publishAt`) that the daily summary is built from. Step-by-step account setup (Hebrew): [SETUP_HE.md](./SETUP_HE.md) · English account walkthrough: [SETUP_ACCOUNTS_EN.md](./SETUP_ACCOUNTS_EN.md).
 
 ## Security & Privacy
 
