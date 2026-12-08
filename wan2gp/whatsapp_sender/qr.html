@@ -9,17 +9,17 @@
     body {
       margin: 0; min-height: 100vh; display: flex; flex-direction: column;
       align-items: center; justify-content: center; gap: 16px;
-      background: #0b1020; color: #e2e8f0;
+      background: #0f172a; color: #e2e8f0;
       font-family: -apple-system, "Segoe UI", Rubik, Arial, sans-serif; text-align: center;
       padding: 24px; box-sizing: border-box;
     }
     h1 { font-size: 20px; font-weight: 700; margin: 0; }
-    p { margin: 0; font-size: 14px; line-height: 1.7; color: #94a3b8; max-width: 520px; }
-    .card { background: #fff; padding: 16px; border-radius: 16px; box-shadow: 0 18px 40px rgba(0, 0, 0, .45); }
-    img { display: block; width: min(82vw, 380px); height: auto; }
+    p { margin: 0; font-size: 14px; line-height: 1.7; color: #94a3b8; max-width: 480px; }
+    .card { background: #fff; padding: 14px; border-radius: 16px; box-shadow: 0 18px 40px rgba(0, 0, 0, .45); }
+    img { display: block; width: min(78vw, 340px); height: auto; image-rendering: pixelated; }
     .hint { font-size: 12px; color: #64748b; }
-    .box { background: #16203a; border: 1px solid #2b3a5c; border-radius: 14px; padding: 14px; width: min(92vw, 460px); box-sizing: border-box; }
-    input { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid #2b3a5c; background: #0b1020; color: #e2e8f0; font-size: 16px; direction: ltr; text-align: center; }
+    .box { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 14px; width: min(92vw, 440px); box-sizing: border-box; }
+    input { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: #e2e8f0; font-size: 16px; direction: ltr; text-align: center; }
     button { margin-top: 10px; width: 100%; padding: 11px; border-radius: 10px; border: 0; background: #22c55e; color: #06251a; font-weight: 700; font-size: 15px; cursor: pointer; }
     button.secondary { background: #1d4ed8; color: #e8f0ff; }
     button:disabled { opacity: .6; cursor: default; }
@@ -35,29 +35,31 @@
     <p class="hint" style="margin-top:8px">מכאן הדיווחים היומיים יישלחו מהמספר שלך אל עצמך.</p>
   </div>
 
-  <div id="qr-wrap" style="display:none">
-    <div class="card"><img id="qr" alt="ברקוד לסריקה בוואטסאפ"></div>
-    <p style="margin-top:10px">סורקים עכשיו: <b>וואטסאפ → הגדרות → מכשירים מקושרים → קישור מכשיר</b></p>
-    <p class="hint">הברקוד מתחלף לבד כל ~20 שניות. אם הסריקה נכשלה, המתן לברקוד הבא (הוא יתעדכן כאן מעצמו) או לחץ "ברקוד חדש עכשיו".</p>
-    <button class="secondary" id="fresh-qr" type="button" style="width:min(92vw,460px)">ברקוד חדש עכשיו</button>
-  </div>
-
   <div class="box" id="pairing" style="display:none">
     <p>קוד התאמה למספר <b id="pair-phone" dir="ltr"></b>:</p>
     <div class="code" id="pair-code">--------</div>
     <p class="hint" style="margin-top:8px">בטלפון: <b>וואטסאפ → הגדרות → מכשירים מקושרים → קישור עם מספר טלפון</b>, והזן את הקוד.</p>
   </div>
 
-  <div class="box" id="pair-box">
-    <p style="margin-bottom:8px">חיבור לפי מספר טלפון (בלי סריקה):</p>
+  <div id="qr-wrap">
+    <div class="card"><img id="qr" src="qr.png" alt="ברקוד לסריקה בוואטסאפ"></div>
+  </div>
+
+  <p>
+    סורקים: <b>וואטסאפ → הגדרות → מכשירים מקושרים → קישור מכשיר</b>.
+  </p>
+  <p class="hint">הברקוד מתחלף לבד כל ~20 שניות — התמונה כאן מתרעננת מעצמה, אין צורך לרענן את הדף.</p>
+
+  <div class="box">
+    <p style="margin-bottom:8px">או התחברות לפי מספר טלפון (בלי סריקה):</p>
     <input id="pair-input" type="tel" placeholder="0586735953" autocomplete="off">
-    <button id="pair-btn" type="button">חבר לפי מספר</button>
+    <button id="pair-btn" type="button">שלח קוד התאמה למספר</button>
     <p class="hint" id="pair-msg" style="margin-top:8px"></p>
   </div>
 
   <details class="box" id="diagbox" style="text-align:right">
     <summary style="cursor:pointer;font-size:13px">🔧 לא מופיע ברקוד? אבחון וטיפול</summary>
-    <p class="hint" style="margin-top:10px;text-align:right">אם אין ברקוד, לחץ על הכפתור למטה: הוא מוחק את נתוני החיבור הישנים ומתחבר מאפס.</p>
+    <p class="hint" style="margin-top:10px;text-align:right">אם אין ברקוד, לחץ על הכפתור: הוא מוחק את נתוני החיבור הישנים ומתחבר מאפס.</p>
     <button class="secondary" id="reset-btn" type="button">אפס חיבור והצג ברקוד חדש</button>
     <pre id="diaglog" style="white-space:pre-wrap;word-break:break-word;direction:ltr;text-align:left;font-size:11px;line-height:1.5;max-height:260px;overflow:auto;margin:10px 0 0;color:#94a3b8">טוען…</pre>
   </details>
@@ -65,7 +67,6 @@
   <script>
     var qrImg = document.getElementById('qr');
     var qrWrap = document.getElementById('qr-wrap');
-    var freshBtn = document.getElementById('fresh-qr');
     var connectedBox = document.getElementById('connected');
     var connectedText = document.getElementById('connected-text');
     var pairingBox = document.getElementById('pairing');
@@ -73,35 +74,35 @@
     var pairPhoneEl = document.getElementById('pair-phone');
     var pairMsg = document.getElementById('pair-msg');
     var pairBtn = document.getElementById('pair-btn');
-    var pairBox = document.getElementById('pair-box');
     var diagBox = document.getElementById('diagbox');
     var diagLog = document.getElementById('diaglog');
     var resetBtn = document.getElementById('reset-btn');
-    var shownQrVersion = -1;
+
+    // רענון התמונה כל 2.5 שניות — בדיוק כמו ב-lamdaa: לא מסתמכים על "גרסה",
+    // תמיד מציגים את הברקוד העדכני שהשולח מחזיק כרגע.
+    function refreshQr() {
+      if (connectedBox.style.display !== 'none') return;
+      qrImg.src = 'qr.png?t=' + Date.now();
+    }
+    setInterval(refreshQr, 2500);
 
     function poll() {
-      fetch('status?t=' + Date.now(), { cache: 'no-store' })
+      fetch('status.json?t=' + Date.now(), { cache: 'no-store' })
         .then(function (r) { return r.json(); })
         .then(function (s) {
-          if (s.status === 'connected') {
-            connectedBox.style.display = 'block';
+          var connected = s.status === 'connected';
+          connectedBox.style.display = connected ? 'block' : 'none';
+          if (connected) {
             connectedText.textContent = '✅ הוואטסאפ מחובר' + (s.phone ? ' — ' + s.phone : '');
             pairingBox.style.display = 'none';
             qrWrap.style.display = 'none';
-            pairBox.style.display = 'none';
             return;
           }
-          qrWrap.style.display = s.qrAvailable ? 'block' : 'none';
-          pairBox.style.display = 'block';
-          // טוענים תמונה חדשה רק כשהברקוד באמת התחלף — כדי שסריקה באמצע לא תיקטע.
-          if (s.qrAvailable && s.qrVersion !== shownQrVersion) {
-            shownQrVersion = s.qrVersion;
-            qrImg.src = 'qr.png?v=' + s.qrVersion;
-          }
+          qrWrap.style.display = 'block';
           if (s.pairCode) {
             pairingBox.style.display = 'block';
             pairCodeEl.textContent = s.pairCode;
-            pairPhoneEl.textContent = s.pairPhone || '';
+            pairPhoneEl.textContent = s.pairPhone || s.phone || '';
           } else {
             pairingBox.style.display = 'none';
           }
@@ -110,14 +111,6 @@
     }
     setInterval(poll, 2000);
     poll();
-
-    freshBtn.addEventListener('click', function () {
-      freshBtn.disabled = true;
-      shownQrVersion = -1;
-      fetch('use-qr', { method: 'POST' })
-        .catch(function () {})
-        .finally(function () { setTimeout(function () { freshBtn.disabled = false; }, 3000); });
-    });
 
     function loadDiag() {
       fetch('diag?t=' + Date.now(), { cache: 'no-store' })
@@ -131,13 +124,13 @@
     resetBtn.addEventListener('click', function () {
       resetBtn.disabled = true;
       resetBtn.textContent = 'מאפס ומתחבר מחדש…';
-      shownQrVersion = -1;
       fetch('reset', { method: 'POST' })
         .catch(function () {})
         .finally(function () {
           setTimeout(function () {
             resetBtn.disabled = false;
             resetBtn.textContent = 'אפס חיבור והצג ברקוד חדש';
+            refreshQr();
             loadDiag();
           }, 5000);
         });
@@ -154,7 +147,7 @@
       fetch('pair', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: phone })
+        body: JSON.stringify({ phone: phone }),
       })
         .then(function (r) { return r.json(); })
         .then(function (res) {

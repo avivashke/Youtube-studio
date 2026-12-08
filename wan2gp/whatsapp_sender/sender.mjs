@@ -1,12 +1,16 @@
 #!/usr/bin/env node
 // שולח הדיווחים בוואטסאפ עבור Wan2GP Studio.
 //
-// מתחבר לוואטסאפ האישי שלך כ"מכשיר מקושר" (סריקת QR פעם אחת, או קוד התאמה),
-// ומאפשר לפייפליין הפייתון לשלוח הודעות מהמספר שלך לעצמך דרך HTTP מקומי:
+// מתחבר לוואטסאפ האישי שלך כ"מכשיר מקושר" (סריקת QR פעם אחת), ומאפשר לפייפליין
+// הפייתון לשלוח הודעות מהמספר שלך לעצמך דרך HTTP מקומי:
 //
 //   POST http://127.0.0.1:4477/send   {"text": "..."}
 //
 // אין כאן שום ספק בתשלום, שום חשבון Meta ושום טוקן מפתח. הכל רץ מקומית.
+//
+// שכבת החיבור כאן מועתקת בכוונה מהמימוש שעובד ב-lamdaa (sender/bot.mjs):
+// סוקט אחד שנשאר פתוח לכל אורך החיים, הברקוד נשמר ל-qr.png, ובקשת קוד התאמה
+// אינה מפרקת את החיבור. פירוק/בנייה של הסוקט בכל שינוי הוא מה שמנע ברקוד ב-Windows.
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -17,6 +21,7 @@ const AUTH_DIR = path.join(HERE, '.auth');
 const QR_PATH = path.join(HERE, 'qr.png');
 const LOG_PATH = path.join(HERE, 'sender.log');
 const PID_PATH = path.join(HERE, 'sender.pid');
+const PAIR_PHONE_FILE = path.join(HERE, 'pair-phone.txt');
 
 function loadEnvFile() {
   const file = path.join(HERE, '.env');
@@ -39,10 +44,10 @@ loadEnvFile();
 const PORT = Number(process.env.WA_SEND_PORT) || 4477;
 const HOST = '127.0.0.1'; // מאזין רק למקומי — לא נגיש מהרשת
 const TOKEN = String(process.env.WA_SEND_TOKEN || '').trim();
-// ברירת המחדל היא ברקוד לסריקה. בקשת קוד התאמה גורמת לוואטסאפ להפסיק לשלוח ברקודים,
-// ולכן היא נשלחת רק אם מבקשים אותה מפורשות מדף החיבור (/pair) או עם WA_AUTO_PAIR=1.
+
+// ברירת המחדל היא ברקוד לסריקה. בקשת קוד התאמה היא אופט-אין מפורשת,
+// כי היא מבטלת את הברקוד בוואטסאפ.
 const AUTO_PAIR = String(process.env.WA_AUTO_PAIR || '').trim() === '1';
-let activePairPhone = AUTO_PAIR ? normalizePhone(process.env.WA_PAIR_PHONE || '') : '';
 
 function log(...parts) {
   const line = `[${new Date().toLocaleString('he-IL')}] ${parts.join(' ')}`;
@@ -50,15 +55,46 @@ function log(...parts) {
   try { fs.appendFileSync(LOG_PATH, `${line}\n`); } catch { /* ignore */ }
 }
 
+// מנרמל מספר לחיבור לפי קוד התאמה (כמו "קישור עם מספר טלפון" בוואטסאפ).
 function normalizePhone(raw) {
   let digits = String(raw || '').replace(/\D+/g, '');
   if (!digits) return '';
   if (digits.startsWith('00')) digits = digits.slice(2);
   if (digits.startsWith('9720') && digits.length >= 12 && digits.length <= 13) digits = `972${digits.slice(4)}`;
-  if (digits.startsWith('0') && digits.length >= 9 && digits.length <= 10) return `972${digits.slice(1)}`;
-  if (digits.length === 9 && digits.startsWith('5')) return `972${digits}`;
-  return digits;
+  if (digits.startsWith('0')) digits = `972${digits.slice(1)}`;
+  if (digits.length === 9 && digits.startsWith('5')) digits = `972${digits}`;
+  return digits.length >= 10 ? digits : '';
 }
+
+let activePairPhone = AUTO_PAIR ? normalizePhone(process.env.WA_PAIR_PHONE || '') : '';
+
+// --- תיקון הפלטפורמה של Baileys בזמן ריצה -------------------------------------
+// וואטסאפ דוחה חיבור עם פלטפורמת WEB ומחזיר 405 "Connection Failure" עוד לפני
+// יצירת הברקוד. patch-baileys.mjs מתקן את זה דרך postinstall, אבל npm לא תמיד
+// מריץ סקריפטים (למשל עם --ignore-scripts או כשמדיניות ה-npm חוסמת אותם).
+// לכן מיישמים את אותו תיקון כאן, לפני טעינת החבילה. אם הוא כבר מיושם — מדלגים.
+const VALIDATE_PATH = path.join(HERE, 'node_modules', '@whiskeysockets', 'baileys', 'lib', 'Utils', 'validate-connection.js');
+let baileysPatched = null;
+function ensureBaileysPatched() {
+  try {
+    if (!fs.existsSync(VALIDATE_PATH)) { baileysPatched = false; return; }
+    const source = fs.readFileSync(VALIDATE_PATH, 'utf8');
+    if (source.includes('Platform.MACOS,')) { baileysPatched = true; return; }
+    const patched = source.replace('proto.ClientPayload.UserAgent.Platform.WEB,', 'proto.ClientPayload.UserAgent.Platform.MACOS,');
+    if (patched === source) {
+      baileysPatched = false;
+      log('⚠️ לא הצלחתי ליישם את תיקון הפלטפורמה (405) — ייתכן שגרסת Baileys השתנתה.');
+      return;
+    }
+    fs.writeFileSync(VALIDATE_PATH, patched);
+    baileysPatched = true;
+    log('🔧 יישמתי בזמן ריצה את תיקון הפלטפורמה של Baileys (MACOS) — מונע ניתוק 405 לפני ברקוד.');
+  } catch (error) {
+    baileysPatched = false;
+    log(`⚠️ יישום תיקון Baileys נכשל: ${error.message}`);
+  }
+}
+ensureBaileysPatched();
 
 const baileys = await import('@whiskeysockets/baileys');
 const makeWASocket = baileys.default?.default ?? baileys.default ?? baileys.makeWASocket;
@@ -96,13 +132,15 @@ const silentLogger = {
 
 let sock = null;
 let isOpen = false;
+let selfJid = '';
 let pairingCode = '';
 let pairingPhone = '';
-let pairAttempted = false;
-let pairFailures = 0;
-let selfJid = '';
-// הברקוד נשמר בזיכרון ומוגש משם — כך אין מרוץ קבצים והתמונה תמיד שלמה.
+let pairRequestedFor = '';
+let pairAttempts = 0;
+let lastPairAttemptAt = 0;
+// הברקוד נשמר גם בזיכרון (מוגש מיד, בלי תלות בקובץ שנכתב) וגם בקובץ qr.png.
 let qrText = '';
+let qrPng = null;
 let qrVersion = 0;
 let qrUpdatedAt = '';
 let connectStartedAt = Date.now();
@@ -120,6 +158,7 @@ function currentStatus() {
     qrVersion,
     qrUpdatedAt,
     autoPair: AUTO_PAIR,
+    baileysPatched,
     credsPresent: fs.existsSync(path.join(AUTH_DIR, 'creds.json')),
     lastEvent: lastEventAt,
     lastError,
@@ -128,81 +167,63 @@ function currentStatus() {
   };
 }
 
+// מבקש מוואטסאפ קוד התאמה בן 8 תווים. לא מפרקים את הסוקט בשביל זה —
+// בדיוק כמו ב-lamdaa, בקשת קוד לא אמורה להרוג את זרימת הברקוד.
 async function requestPairingCode() {
-  if (!activePairPhone || !sock || isOpen || pairAttempted) return;
-  pairAttempted = true;
+  const phone = activePairPhone;
+  if (!phone || !sock || isOpen) return;
+  if (pairRequestedFor === phone) return;
+  // לא מציפים את וואטסאפ בבקשות קוד — ניסיון אחד ל-45 שניות, ועד 3 ניסיונות למספר.
+  if (Date.now() - lastPairAttemptAt < 45_000) return;
+  if (pairAttempts >= 3) {
+    activePairPhone = '';
+    log('⚠️ לא הצלחתי לקבל קוד התאמה למספר הזה — חוזר לברקוד. בדוק שהמספר תקין ונסה שוב מהדף.');
+    return;
+  }
+  lastPairAttemptAt = Date.now();
+  pairAttempts += 1;
+  pairRequestedFor = phone;
   try {
-    const code = await sock.requestPairingCode(activePairPhone);
-    pairingCode = String(code || '').trim();
-    pairingPhone = activePairPhone;
-    // מרגע בקשת הקוד וואטסאפ מבטל את הברקוד — לא משאירים בדף ברקוד מת שסריקתו תיכשל.
-    qrText = '';
-    qrUpdatedAt = '';
-    qrVersion += 1;
-    log(`🔢 קוד התאמה למספר ${activePairPhone}: ${pairingCode} — הזן אותו בוואטסאפ: הגדרות → מכשירים מקושרים → קישור עם מספר טלפון.`);
+    const code = await sock.requestPairingCode(phone);
+    const pretty = String(code || '').trim();
+    if (!pretty) throw new Error('וואטסאפ לא החזיר קוד');
+    pairAttempts = 0;
+    pairingCode = pretty;
+    pairingPhone = phone;
+    log(`🔢 קוד התאמה למספר ${phone}: ${pretty} — הזן אותו בוואטסאפ: הגדרות → מכשירים מקושרים → קישור עם מספר טלפון.`);
   } catch (error) {
-    pairAttempted = false;
-    pairFailures += 1;
-    log(`⚠️ בקשת קוד התאמה למספר ${activePairPhone} נכשלה (${error.message}).`);
-    // ברגע שביקשנו קוד התאמה וואטסאפ מפסיק לשלוח ברקודים. אם הקוד לא נוצר,
-    // חוזרים למסלול הסריקה כדי שלא ניתקע בלי שום דרך להתחבר.
-    if (!qrText && pairFailures >= 2) {
-      log('עובר לברקוד לסריקה (בלי קוד התאמה)…');
-      await restart(false);
-    }
+    pairRequestedFor = '';
+    log(`⚠️ בקשת קוד התאמה למספר ${phone} נכשלה (${error.message}) — מנסה שוב בסבב הבא.`);
   }
 }
 
-// מפעיל חיבור מחדש. withPair=false מנקה את מספר הטלפון כדי שוואטסאפ יחזיר ברקוד סריקה.
-async function restart(withPair) {
-  pairAttempted = false;
-  pairingCode = '';
-  pairingPhone = '';
-  if (!withPair) activePairPhone = '';
-  isOpen = false;
-  qrText = '';
-  qrVersion += 1;
-  try {
-    if (sock) {
-      sock.ev.removeAllListeners('connection.update');
-      try { sock.end(undefined); } catch { /* ignore */ }
-    }
-  } catch { /* ignore */ }
+// "נתק וחבר מחדש": מנתקים, מוחקים את .auth ומתחברים מאפס כדי לקבל ברקוד חדש.
+// זו הדרך היחידה לפרק חיבור — אף פעם לא עושים את זה אוטומטית בזמן ברקוד.
+async function forceReconnect(reason) {
+  log(`🔄 ${reason} — מנתק, מוחק את .auth ומתחבר מחדש כדי להציג ברקוד חדש…`);
+  try { if (sock) await sock.logout(); } catch { /* ignore */ }
+  try { sock?.ev?.removeAllListeners?.('connection.update'); } catch { /* ignore */ }
+  try { if (sock?.ws) sock.ws.close(); } catch { /* ignore */ }
   sock = null;
-  await connect();
-}
-
-// מוחק את תיקיית .auth ומתחבר מאפס. משתמשים בזה כשוואטסאפ לא מחזיר ברקוד בכלל
-// (למשל אחרי ניסיונות חיבור קודמים שהותירו קרדנציאלס מקולקלים).
-async function hardReset() {
   isOpen = false;
   qrText = '';
+  qrPng = null;
   qrUpdatedAt = '';
   qrVersion += 1;
-  pairAttempted = false;
   pairingCode = '';
   pairingPhone = '';
-  try {
-    if (sock) {
-      sock.ev.removeAllListeners('connection.update');
-      try { sock.end(undefined); } catch { /* ignore */ }
-    }
-  } catch { /* ignore */ }
-  sock = null;
-  await new Promise((resolve) => setTimeout(resolve, 500));
+  pairRequestedFor = '';
+  pairAttempts = 0;
+  activePairPhone = '';
   try { fs.rmSync(AUTH_DIR, { recursive: true, force: true }); } catch { /* ignore */ }
   try { fs.existsSync(QR_PATH) && fs.unlinkSync(QR_PATH); } catch { /* ignore */ }
-  await connect();
+  setTimeout(() => connect().catch((error) => log('שגיאה בהתחברות מחדש:', error.message)), 1500);
 }
 
 async function connect() {
   fs.mkdirSync(AUTH_DIR, { recursive: true });
   connectStartedAt = Date.now();
   warnedNoQr = false;
-  // חיבור חדש = אפשר לבקש קוד התאמה חדש (הקוד הקודם כבר פג תוקף).
-  pairAttempted = false;
-  pairingCode = '';
-  pairingPhone = '';
   const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
   sock = makeWASocket({
     auth: state,
@@ -215,31 +236,51 @@ async function connect() {
     markOnlineOnConnect: false,
   });
 
+  pairRequestedFor = '';
   sock.ev.on('creds.update', saveCreds);
-  // בקשת קוד התאמה נשלחת רק אחרי שוואטסאפ סיים את החיבור (ב־handle של הברקוד).
-  // בקשה מוקדמת מדי נדחה עם Connection Closed — ואז גם אין ברקוד לסריקה.
 
   sock.ev.on('connection.update', async (update) => {
     const { connection, lastDisconnect, qr } = update;
     lastEventAt = new Date().toISOString();
+
     if (qr) {
       qrText = qr;
+      qrUpdatedAt = lastEventAt;
       qrVersion += 1;
-      qrUpdatedAt = new Date().toISOString();
       qrcodeTerminal.generate(qr, { small: true });
-      log('📱 נוצר ברקוד חדש — פתח http://127.0.0.1:4477/ וסרוק מהטלפון: וואטסאפ → הגדרות → מכשירים מקושרים → קישור מכשיר.');
-      await requestPairingCode();
+      try {
+        const png = await QRCode.toBuffer(qr, {
+          type: 'png',
+          width: 640,
+          margin: 4,
+          errorCorrectionLevel: 'M',
+        });
+        qrPng = png;
+        // כתיבה אטומית: קודם קובץ זמני ואז rename, כדי שאף אחד לא יקרא תמונה חצי כתובה.
+        fs.writeFileSync(`${QR_PATH}.tmp`, png);
+        fs.renameSync(`${QR_PATH}.tmp`, QR_PATH);
+        log('📱 נוצר ברקוד חדש — פתח http://127.0.0.1:4477/ וסרוק מהטלפון: וואטסאפ → הגדרות → מכשירים מקושרים → קישור מכשיר.');
+      } catch (error) {
+        log(`לא הצלחתי לשמור את הברקוד לתמונה (${error.message}) — הברקוד עדיין מוצג בדף.`);
+      }
+      // אם ביקשו במפורש חיבור לפי מספר — מבקשים קוד התאמה (בלי לפרק את החיבור).
+      if (activePairPhone) await requestPairingCode();
     }
+
     if (connection === 'open') {
       isOpen = true;
       selfJid = String(sock.user?.id || '');
       pairingCode = '';
       pairingPhone = '';
+      pairRequestedFor = '';
+      activePairPhone = '';
       qrText = '';
+      qrPng = null;
       qrVersion += 1;
       log(`✅ הוואטסאפ מחובר (${selfJid}). ההודעות יישלחו מהמספר הזה אל עצמו.`);
       try { fs.existsSync(QR_PATH) && fs.unlinkSync(QR_PATH); } catch { /* ignore */ }
     }
+
     if (connection === 'close') {
       isOpen = false;
       const statusCode = lastDisconnect?.error?.output?.statusCode;
@@ -248,7 +289,7 @@ async function connect() {
       if (loggedOut) {
         log('❌ החיבור בוטל מהטלפון (המכשיר הוסר מהמכשירים המקושרים). מפעיל מחדש כדי להציג QR חדש…');
         try { fs.rmSync(AUTH_DIR, { recursive: true, force: true }); } catch { /* ignore */ }
-        pairAttempted = false;
+        pairRequestedFor = '';
         setTimeout(() => connect().catch((error) => log('שגיאה בהתחברות:', error.message)), 3000);
       } else {
         log(`⚠️ החיבור נותק (${statusCode ?? 'ללא קוד'}) — מתחבר שוב בעוד 5 שניות…`);
@@ -291,6 +332,17 @@ function readBody(req) {
   });
 }
 
+function readPairPhoneFile() {
+  try {
+    if (!fs.existsSync(PAIR_PHONE_FILE)) return '';
+    const value = normalizePhone(fs.readFileSync(PAIR_PHONE_FILE, 'utf8'));
+    fs.rmSync(PAIR_PHONE_FILE, { force: true });
+    return value;
+  } catch {
+    return '';
+  }
+}
+
 const FILES = {
   '/': { file: 'qr.html', type: 'text/html; charset=utf-8' },
   '/qr.html': { file: 'qr.html', type: 'text/html; charset=utf-8' },
@@ -303,29 +355,47 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/pair' && req.method === 'POST') {
     let phone = '';
     try { phone = normalizePhone(JSON.parse((await readBody(req)) || '{}').phone || ''); } catch { /* ignore */ }
-    if (phone.length < 10) {
+    if (!phone) {
       sendJson(res, 400, { ok: false, error: 'מספר טלפון לא תקין' });
       return;
     }
     activePairPhone = phone;
-    pairAttempted = false;
+    pairRequestedFor = '';
+    pairAttempts = 0;
+    lastPairAttemptAt = 0;
+    log(`📥 התקבלה בקשה לחבר את המספר ${phone} בקוד התאמה.`);
     await requestPairingCode();
     sendJson(res, 200, { ok: true });
     return;
   }
 
-  // הצגת ברקוד לסריקה: מפעיל חיבור מחדש בלי בקשת קוד התאמה.
-  if (pathname === '/use-qr' && req.method === 'POST') {
-    await restart(false);
+  // "נתק וחבר מחדש" — ברקוד חדש לגמרי (מוחק .auth). משמש גם את /use-qr הישן.
+  if ((pathname === '/reset' || pathname === '/use-qr') && req.method === 'POST') {
+    await forceReconnect('התקבלה בקשה מהדף להציג ברקוד חדש');
     sendJson(res, 200, { ok: true });
     return;
   }
 
-  // איפוס מלא: מוחק את תיקיית .auth ומתחבר מאפס — מה שמרפא התחברות תקועה בלי ברקוד.
-  if (pathname === '/reset' && req.method === 'POST') {
-    log('🔄 איפוס החיבור: מוחק את .auth ומתחבר מאפס כדי להציג ברקוד חדש.');
-    await hardReset();
-    sendJson(res, 200, { ok: true });
+  // תמונת הברקוד: מהזיכרון אם קיים (תמיד שלם ועדכני), אחרת מהקובץ.
+  if (pathname === '/qr.png') {
+    const headers = { 'Content-Type': 'image/png', 'Cache-Control': 'no-store, no-cache, must-revalidate' };
+    if (qrPng) {
+      res.writeHead(200, headers);
+      res.end(qrPng);
+      return;
+    }
+    if (fs.existsSync(QR_PATH)) {
+      res.writeHead(200, headers);
+      fs.createReadStream(QR_PATH).pipe(res);
+      return;
+    }
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end('הברקוד עוד לא נוצר — השולח עדיין מתחבר. רענן בעוד כמה שניות.');
+    return;
+  }
+
+  if (pathname === '/status' || pathname === '/status.json') {
+    sendJson(res, 200, currentStatus());
     return;
   }
 
@@ -344,6 +414,7 @@ const server = http.createServer(async (req, res) => {
       `pairPhone: ${activePairPhone || '(לא נקבע)'}`,
       `qrAvailable: ${Boolean(qrText)}`,
       `pairCode: ${pairingCode || '(אין)'}`,
+      `baileysPatched: ${baileysPatched}`,
       `credsPresent: ${fs.existsSync(path.join(AUTH_DIR, 'creds.json'))}`,
       `waVersion: ${WA_VERSION ? WA_VERSION.join('.') : '(ברירת מחדל)'}`,
       `lastEvent: ${lastEventAt || '(עוד לא)'}`,
@@ -353,38 +424,6 @@ const server = http.createServer(async (req, res) => {
     ].join('\n');
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(info);
-    return;
-  }
-
-  // תמונת הברקוד נבנית מהברקוד החי שבזיכרון — תמיד שלמה ועדכנית.
-  if (pathname === '/qr.png') {
-    if (qrText) {
-      try {
-        const png = await QRCode.toBuffer(qrText, {
-          type: 'png',
-          width: 640,
-          margin: 4,
-          errorCorrectionLevel: 'M',
-        });
-        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store, no-cache, must-revalidate' });
-        res.end(png);
-        return;
-      } catch (error) {
-        log(`לא הצלחתי לייצר את תמונת הברקוד (${error.message}).`);
-      }
-    }
-    if (fs.existsSync(QR_PATH)) {
-      res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store, no-cache, must-revalidate' });
-      fs.createReadStream(QR_PATH).pipe(res);
-      return;
-    }
-    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('הברקוד עוד לא נוצר — השולח עדיין מתחבר. רענן בעוד כמה שניות.');
-    return;
-  }
-
-  if (pathname === '/status' || pathname === '/status.json') {
-    sendJson(res, 200, currentStatus());
     return;
   }
 
@@ -424,7 +463,7 @@ const server = http.createServer(async (req, res) => {
   const filePath = path.join(HERE, entry.file);
   if (!fs.existsSync(filePath)) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('הברקוד עוד לא נוצר — השולח עדיין מתחבר. רענן בעוד כמה שניות.');
+    res.end('השולח עדיין מתחבר — רענן בעוד כמה שניות.');
     return;
   }
   res.writeHead(200, { 'Content-Type': entry.type, 'Cache-Control': 'no-store, no-cache, must-revalidate' });
@@ -440,7 +479,22 @@ setInterval(() => {
   if (isOpen || qrText || warnedNoQr) return;
   if (Date.now() - connectStartedAt < 45000) return;
   warnedNoQr = true;
-  log('⚠️ עברו 45 שניות בלי ברקוד. נסה בדף החיבור: "אפס חיבור והצג ברקוד חדש" (POST /reset).');
+  log('⚠️ עברו 45 שניות בלי ברקוד. בדף החיבור לחץ "אפס חיבור והצג ברקוד חדש" (POST /reset) ובדוק את /diag.');
+}, 5000).unref?.();
+
+// מספר טלפון שנכתב לקובץ pair-phone.txt (בעיקר לצורך תאימות ובדיקות).
+setInterval(() => {
+  const fromFile = readPairPhoneFile();
+  if (!fromFile) {
+    if (activePairPhone && !isOpen) requestPairingCode().catch(() => {});
+    return;
+  }
+  activePairPhone = fromFile;
+  pairRequestedFor = '';
+  pairAttempts = 0;
+  lastPairAttemptAt = 0;
+  log(`📥 התקבל מספר לחיבור מקומי: ${fromFile}`);
+  requestPairingCode().catch(() => {});
 }, 5000).unref?.();
 
 function removePidFile() {

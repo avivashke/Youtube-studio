@@ -31,6 +31,15 @@ function Stop-ExistingSender {
     } catch {}
     Remove-Item $PidPath -Force -ErrorAction SilentlyContinue
   }
+  # הורגים גם שולחים ישנים שלא נרשמו בקובץ ה-PID (למשל ריצה ידנית של node sender.mjs).
+  # שני תהליכים על אותה תיקיית .auth מנתקים זה את זה — ואז לא מופיע ברקוד בכלל.
+  try {
+    $procs = Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue |
+      Where-Object { $_.CommandLine -and $_.CommandLine -match 'sender\.mjs' }
+    foreach ($p in $procs) {
+      Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
+    }
+  } catch {}
 }
 
 if ($Uninstall) {
