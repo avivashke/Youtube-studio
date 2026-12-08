@@ -17,9 +17,13 @@ daily_autopilot.py  --POST http://127.0.0.1:4477/send-->  sender.mjs  -->  Whats
 ## התקנה (Windows / ה-Asus)
 
 ```powershell
-# מתוך תיקיית הריפו
+# חשוב: קודם נכנסים לתיקיית הריפו (לא C:\WINDOWS\system32!)
+cd C:\Users\aviva\Youtube-studio          # החליפו בנתיב שבו שיבטתם את הריפו
 powershell -ExecutionPolicy Bypass -File wan2gp\whatsapp_sender\install-autostart.ps1
 ```
+
+שתי הפקודות חייבות לרוץ **מתוך תיקיית הריפו** — הנתיבים `wan2gp\...` יחסיים אליה.
+אם הפרומפט הוא `PS C:\WINDOWS\system32>` תקבלו `can't open file` / `CommandNotFoundException`.
 
 הסקריפט מתקין תלויות (`npm install`), ורושם משימה בשם `Wan2GP-WhatsApp-Sender` שרצה בכל
 התחברות ומרימה את השולח מחדש אם הוא נופל. צריך **Node.js LTS** מ-<https://nodejs.org>.
@@ -64,6 +68,8 @@ bash install-autostart.sh                                 # הפעלה אוטו�
 
 | תסמין | סיבה | פתרון |
 |---|---|---|
+| `can't open file ...\system32\wan2gp\daily_autopilot.py` | רצתם מתוך `C:\WINDOWS\system32` | `cd` לתיקיית הריפו ואז הריצו שוב |
+| `The term 'owershell' is not recognized` | נדבק תו מיותר לפני `Powershell` | הקלידו/הדביקו את השורה מחדש, בלי `^` ובלי רווחים מוזרים בהתחלה |
 | הדף לא נפתח ב-`127.0.0.1:4477` | השולח לא רץ | הרץ `install-autostart.ps1` או `node sender.mjs` וראה `sender.log` |
 | אין ברקוד, ומיד ניתוק 405 | חבילת Baileys לא נטלאה | הרץ `node patch-baileys.mjs` ואז הפעל מחדש |
 | "החיבור בוטל מהטלפון" | המכשיר הוסר מהמכשירים המקושרים | סרוק שוב — השולח מוחק את `.auth/` לבד ומציג QR חדש |
